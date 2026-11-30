@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="560" viewBox="0 0 720 560" role="img" aria-labelledby="title desc">
+  <title id="title">SKYNET core rack, front elevation</title>
+  <desc id="desc">10U wall-mount cabinet with roof fan. U10 metered PDU, U9 FortiGate 60F, U8 48-port patch panel, U7 UniFi Pro Max 24 PoE, U6 UniFi UNAS Pro, U5 spare, U4 to U2 3U vented shelf with Mac Studio, SKYNET-CORE standing vertically and HA Green, U1 spare.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .h { font-size: 15px; font-weight: 600; }
+    .t { font-size: 13px; }
+    .s { font-size: 12px; fill: #57606a; }
+    .u { font-size: 12px; fill: #57606a; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="720" height="560" rx="12" fill="#ffffff"/>
+  <text class="h" x="360" y="30" text-anchor="middle" fill="#1f2328">SKYNET core rack (10U, front view)</text>
+
+  <!-- Roof fan -->
+  <rect x="270" y="46" width="100" height="22" rx="4" fill="#F1EFE8" stroke="#888780"/>
+  <text class="t" x="320" y="61" text-anchor="middle" fill="#444441">Roof fan</text>
+
+  <!-- Cabinet frame and rails -->
+  <rect x="170" y="72" width="300" height="416" rx="8" fill="#f6f8fa" stroke="#424a53" stroke-width="2"/>
+  <rect x="180" y="80" width="10" height="400" fill="#d0d7de"/>
+  <rect x="450" y="80" width="10" height="400" fill="#d0d7de"/>
+
+  <!-- U labels (40 px per U, U10 top at y=80) -->
+  <text class="u" x="160" y="104" text-anchor="end">U10</text>
+  <text class="u" x="160" y="144" text-anchor="end">U9</text>
+  <text class="u" x="160" y="184" text-anchor="end">U8</text>
+  <text class="u" x="160" y="224" text-anchor="end">U7</text>
+  <text class="u" x="160" y="264" text-anchor="end">U6</text>
+  <text class="u" x="160" y="304" text-anchor="end">U5</text>
+  <text class="u" x="160" y="384" text-anchor="end">U4–U2</text>
+  <text class="u" x="160" y="464" text-anchor="end">U1</text>
+
+  <!-- U10 PDU -->
+  <rect x="194" y="84" width="252" height="32" rx="4" fill="#F1EFE8" stroke="#888780"/>
+  <text class="h" x="320" y="105" text-anchor="middle" fill="#444441">Metered PDU</text>
+  <!-- U9 FortiGate -->
+  <rect x="194" y="124" width="252" height="32" rx="4" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="h" x="320" y="145" text-anchor="middle" fill="#3C3489">FortiGate 60F</text>
+  <!-- U8 Patch panel -->
+  <rect x="194" y="164" width="252" height="32" rx="4" fill="#F1EFE8" stroke="#888780"/>
+  <text class="h" x="320" y="185" text-anchor="middle" fill="#444441">48-port patch panel</text>
+  <!-- U7 Core switch -->
+  <rect x="194" y="204" width="252" height="32" rx="4" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="h" x="320" y="225" text-anchor="middle" fill="#3C3489">UniFi Pro Max 24 PoE</text>
+  <!-- U6 UNAS -->
+  <rect x="194" y="244" width="252" height="32" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="h" x="320" y="265" text-anchor="middle" fill="#085041">UniFi UNAS Pro</text>
+  <!-- U5 Spare -->
+  <rect x="194" y="284" width="252" height="32" rx="4" fill="none" stroke="#8c959f" stroke-dasharray="5 4"/>
+  <text class="s" x="320" y="304" text-anchor="middle">Spare</text>
+
+  <!-- U4-U2 shelf contents -->
+  <rect x="200" y="372" width="76" height="62" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="238" y="407" text-anchor="middle" fill="#085041">Mac Studio</text>
+  <rect x="282" y="328" width="96" height="106" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="330" y="378" text-anchor="middle" fill="#085041">SKYNET-CORE</text>
+  <text class="s" x="330" y="396" text-anchor="middle">(vertical)</text>
+  <rect x="384" y="394" width="60" height="40" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="414" y="418" text-anchor="middle" fill="#085041">HA Green</text>
+  <rect x="194" y="434" width="252" height="6" rx="2" fill="#B4B2A9"/>
+
+  <!-- U1 Spare -->
+  <rect x="194" y="444" width="252" height="32" rx="4" fill="none" stroke="#8c959f" stroke-dasharray="5 4"/>
+  <text class="s" x="320" y="464" text-anchor="middle">Spare</text>
+
+  <!-- Notes -->
+  <text class="s" x="484" y="104">Reused; powers roof fan</text>
+  <text class="s" x="484" y="144">2 cables: WAN + LACP trunk</text>
+  <text class="s" x="484" y="184">Short patch runs to switch</text>
+  <text class="s" x="484" y="224">Core switch, 2× 10G SFP+</text>
+  <text class="s" x="484" y="264">10G to core (SFP+ 1)</text>
+  <text class="s" x="484" y="304">Heat buffer, growth</text>
+  <text class="s" x="484" y="376">3U vented shelf</text>
+  <text class="s" x="484" y="394">Heavy, hot gear low</text>
+  <text class="s" x="484" y="464">Airflow under shelf</text>
+
+  <!-- Legend -->
+  <rect x="120" y="514" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="s" x="140" y="525">Network</text>
+  <rect x="220" y="514" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="s" x="240" y="525">Compute and storage</text>
+  <rect x="400" y="514" width="14" height="14" rx="3" fill="#F1EFE8" stroke="#888780"/>
+  <text class="s" x="420" y="525">Power and passive</text>
+  <rect x="560" y="514" width="14" height="14" rx="3" fill="none" stroke="#8c959f" stroke-dasharray="3 3"/>
+  <text class="s" x="580" y="525">Spare</text>
+</svg>
