@@ -45,6 +45,9 @@ This upgrade:
 
 ---
 
+![SKYNET core rack front elevation](04-Network-Infrastructure/Screenshots/core-rack.svg)
+
+---
 ## Before and after
 
 | Area | Before | After |
