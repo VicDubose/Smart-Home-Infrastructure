@@ -5,7 +5,9 @@
 **Applies to:** HP EliteBook 840 G7 (Linux Mint 22.3), Tyler/Lindale, Texas
 **Authority model (unchanged):** Jarvis/Core in Alabama is the long-term library and processing authority. Caleb ingests, caches, plays, monitors, and temporarily stores.
 
-![Caleb Edge rack](caleb-edge-rack.svg)
+## Rack layout
+
+![Caleb Edge rack: 6U UniFi Toolless Mini Rack, outside equipment, and phone path](/04-Network-Infrastructure/Edge-Node/Hardening/screenshots/caleb-edge-rack.svg)
 
 ---
 
