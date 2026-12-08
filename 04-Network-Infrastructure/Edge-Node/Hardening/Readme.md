@@ -1,0 +1,132 @@
+# Caleb Edge Node — Server Overhaul Plan
+
+> Moving Caleb's Edge node from a laptop on the ISP router with an OpenVPN client to a racked, firewall-routed site with its own phone system, NAS, and camera recorder.
+
+**Applies to:** HP EliteBook 840 G7 (Linux Mint 22.3), Tyler/Lindale, Texas
+**Authority model (unchanged):** Jarvis/Core in Alabama is the long-term library and processing authority. Caleb ingests, caches, plays, monitors, and temporarily stores.
+
+![Caleb Edge rack](caleb-edge-rack.svg)
+
+---
+
+## What changes at a glance
+
+| Area | Before | After |
+| --- | --- | --- |
+| Internet edge | ISP all-in-one gateway | ISP gateway in passthrough → FortiGate 60F |
+| Link to Alabama | OpenVPN client on the laptop (`tun0`) to the ASUS router | FortiGate-to-FortiGate IPsec site-to-site tunnel |
+| Laptop network | Wi-Fi / direct to ISP router | Wired through the dock to the Catalyst 3650 |
+| Media storage | Laptop SSD + `CALEB_EDGE_MEDIA` SSD | UGREEN DXP2800 NAS holds the library; SSDs become cache/staging |
+| Cameras | None / Eufy-era | UniFi Protect on a CloudKey Gen2+, archives to the NAS |
+| Phone | ISP handset only | ISP line → HT813 FXO → FreePBX on the laptop → HT813 FXS → cordless base |
+| Power | Laptop battery | Wall → off-peak battery power station → APC UPS beside the rack → rack; laptop battery; generator for long outages |
+
+---
+
+## 1. Network and tunnel
+
+The OpenVPN client goes away. The FortiGates build the tunnel, so the laptop reaches Jarvis like any other LAN device and needs no VPN software.
+
+1. **Give the two sites non-overlapping subnets.** An IPsec tunnel cannot route between two sites using the same range. Keep Alabama's base network (VLAN 10) on `192.168.50.0/24` so Jarvis stays at `192.168.50.51` and nothing that hard-codes that address breaks. Give Caleb's site its own range, for example `192.168.60.0/24`.
+2. **Build the site-to-site tunnel** between the two FortiGates. The tunnel lands in its own firewall zone in Alabama that allows only the named services Caleb needs on SKYNET-CORE (Open WebUI, Jellyfin, the ingest/sync endpoint, SSH for support).
+3. **Wire the laptop through the dock** to the 3650 and give it a DHCP reservation. Keep Wi-Fi as a disabled fallback, not the primary link.
+4. **Remove OpenVPN from the laptop** only after the tunnel is proven: disable the OpenVPN service, then revoke the old client profile on the Alabama side.
+5. **Update everything that assumed `tun0`:** `caleb-edge-pull.service`, the HA VPN sensor, and any script that checks the tunnel by interface name. Check reachability of `192.168.50.51` instead of the interface.
+
+## 2. Laptop host
+
+| Setting | Why |
+| --- | --- |
+| **Battery charge limit (~80%)** in the HP BIOS (Battery Health Manager, if offered) | A battery held at 100% in a warm rack swells over time. A cap keeps the built-in UPS healthy for years. |
+| **Auto power-on when AC returns**, if the BIOS offers it | After a long outage drains the battery, the server comes back without anyone pressing the button. |
+| **Lid closed = keep running** (`HandleLidSwitch=ignore` in `/etc/systemd/logind.conf`) | The laptop lives closed on a shelf. |
+| **Vents clear** of the dock and shelf lip | It sits directly under the 3650, the warmest device in the rack. |
+| **Automatic security updates** (`unattended-upgrades`) | It's an always-on, remotely reachable node. |
+
+**RAM:** 24 GB (16 + 8). The mismatched sticks are fine; the shared part runs in dual-channel and the extra 8 GB in single-channel.
+
+## 3. Services on the laptop
+
+| Service | Runs as | Notes |
+| --- | --- | --- |
+| Home Assistant | Docker | Weather, cameras, network and UPS monitoring (section 5) |
+| Jellyfin | Docker | Library on the NAS; turn on Intel Quick Sync hardware transcoding |
+| FreePBX / Asterisk | Docker or native | Phone system (section 6) |
+| `caleb-edge-pull` | systemd | Reverse-sync worker; repoint to the tunnel path |
+| Local Events | Dashboard + Sun/Wed maintenance | No change |
+| Node API (Rust/Axum, port 8787) | systemd | No change |
+| SSH + XRDP | systemd | Reachable only from the Caleb LAN and the Alabama tunnel zone |
+
+## 4. Storage
+
+1. **Mount the NAS share on the laptop** through `/etc/fstab` with the `x-systemd.automount` option, so it mounts on demand and errors out if the NAS isn't reachable.
+2. **Lock the empty mount folder first** (`sudo chattr +i /srv/media/nas`). If the NAS is ever offline, writes fail instead of quietly filling the laptop's SSD.
+3. **Library layout:** Jellyfin's library lives on the NAS. The laptop SSD and `CALEB_EDGE_MEDIA` become cache and staging (`/srv/staging`).
+4. **Keep the storage-full rule:** if Caleb's storage is full, the pipeline still sends the rip to Jarvis, Jarvis finalizes it into the Alabama library, and Caleb can sync it back later. A full Edge cache must never stop a valid ingest.
+5. **Back up the laptop's configs** (Docker compose files, HA config, FreePBX backup, systemd units) to the NAS *and* to Jarvis.
+
+## 5. Home Assistant
+
+| Job | How |
+| --- | --- |
+| Severe weather (Tyler/Lindale) | National Weather Service integration + an NWS alerts integration; alert on watches and warnings |
+| Cameras | UniFi Protect integration pointed at the CloudKey Gen2+ (local user, not the cloud account) |
+| Internet / tunnel health | Ping sensors to the FortiGate, a public address, and `192.168.50.51` through the tunnel |
+| UPS | Plug the APC's USB into the dock, run NUT on the laptop, add HA's Network UPS Tools integration; shut down cleanly on low battery |
+| Key devices | Ping/uptime sensors for the 3650, CloudKey, HT813, NAS, Cisco AP |
+| Phone health | Alert if FreePBX stops responding (see the 911 note below) |
+
+## 6. Phone system
+
+```text
+ISP TEL → HT813 FXO → (SIP over the 3650) → FreePBX on the laptop → HT813 FXS → cordless phone base
+```
+
+1. Register the HT813's FXO port as a trunk and its FXS port as an extension in FreePBX.
+2. Keep SIP (5060 UDP) and the RTP media range LAN-only. Never forward them on the FortiGate.
+3. **911 must work when FreePBX is down.** Every call goes through the laptop. The HT813's lifeline relay only bypasses the PBX when the HT813 itself loses power. Set a fallback so the FXS port can use the FXO line directly when the PBX isn't reachable, or keep a basic corded phone that plugs into the gateway's TEL port. Verify emergency calling after setup.
+4. **Put the ISP gateway on battery power.** It carries both the internet and the phone line, but it sits behind the TV, not in the APC-protected rack.
+
+## 7. Power and off-peak battery
+
+```text
+Wall outlet → smart plug (HA schedule) → LiFePO4 power station → APC UPS (beside rack) → 1U power strip → rack
+```
+
+1. **The power station charges off-peak and carries the rack on-peak.** Caleb's HA turns the smart plug off at the start of the peak-rate window and back on when it ends. While the plug is off, the rack runs from the battery. While it's on, the station passes wall power through and recharges.
+2. **The APC stays as the instant switch.** It covers any brief gap when the station changes between wall and battery power, so the station's own UPS speed doesn't matter.
+3. **Set the APC's input sensitivity to low** (if its model allows) so it accepts the station's inverter power instead of switching to its own battery. The station must have a pure sine wave inverter.
+4. **Size:** the rack draws roughly 150–200 W (estimate; measure it with the station's display). A ~1 kWh LiFePO4 station covers about 4–5 hours of peak time, or adds that much outage runtime ahead of the APC.
+5. **Monitor both batteries in HA:** the APC through NUT (section 5) and the station through its app integration or the smart plug's power reading.
+
+## 8. Cameras
+
+- The UniFi cameras are powered by the 3650's PoE ports and recorded by the CloudKey Gen2+ on its SSD.
+- **Long-term archives on the NAS:** confirm Caleb's Protect version can archive to a network share. If not, a scheduled script on the laptop exports clips to the NAS.
+
+## 9. Access rules
+
+- Caleb keeps a **standard user** in Open WebUI with lightweight models only. After the Alabama AI move, the small models stay on SKYNET-CORE (`phi3:mini`, `llama3.2:3b`). If `deepseek-coder:latest` is dropped there, take it off his allowed list.
+- No router admin, no unrestricted sudo on Alabama servers, no financial Jarvis modules, no money movement or admin workflows.
+- Revoke and regenerate credentials if the laptop is lost or replaced.
+
+## 10. Order of work
+
+1. Racking and cabling: power strip, FortiGate, patch panel, 3650, shelves.
+2. FortiGate: WAN behind the ISP gateway, Caleb subnet, IPsec tunnel to Alabama, tunnel zone rules.
+3. Move the laptop to wired through the dock; prove Jarvis is reachable through the tunnel.
+4. Retire OpenVPN; update `caleb-edge-pull` and HA sensors.
+5. NAS: create shares, mount with the safety lock, move the Jellyfin library.
+6. CloudKey and cameras; Protect integration in HA.
+7. HT813 + FreePBX; test inbound, outbound, and the 911 fallback.
+8. Power station + smart plug schedule; UPS monitoring with NUT; test a clean shutdown.
+9. Battery charge limit, auto power-on, lid behavior.
+10. Update the docs and freeze production again.
+
+## Still to confirm
+
+- CPU model (decides Jellyfin transcoding capability)
+- Whether the HP BIOS offers a charge limit and auto power-on
+- Caleb's site subnet and the Alabama VLAN 10 range
+- Protect version on the CloudKey and whether NAS archiving is supported
+- Which UniFi or Cisco APs and how many cameras are installed
