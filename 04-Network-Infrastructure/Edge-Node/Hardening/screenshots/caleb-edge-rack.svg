@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="740" viewBox="0 0 760 740" role="img" aria-labelledby="title desc" xmlns:c2pa="http://c2pa.org/manifest">
+  <title id="title">Caleb Edge rack, front elevation</title>
+  <desc id="desc">6U UniFi Toolless Mini Rack. U6 1U power strip, U5 FortiGate 60F in a Rackmount.IT mount, U4 48-port Cat6A patch panel, U3 Cisco Catalyst 3650 48-port PoE, U2 vented shelf with the closed HP EliteBook 840 G7 server laptop and its dock, U1 vented shelf with the UniFi CloudKey Gen2 Plus and Grandstream HT813. Outside the rack: UGREEN DXP2800 NAS, ISP all-in-one gateway behind the TV, APC UPS beside the rack fed by an off-peak battery power station. Phone path: ISP TEL to HT813 FXO, over the 3650 to FreePBX on the laptop, back to HT813 FXS and the cordless phone base.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#57606a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .h { font-size: 15px; font-weight: 600; }
+    .sec { font-size: 14px; font-weight: 600; fill: #1f2328; }
+    .t { font-size: 13px; }
+    .s { font-size: 12px; fill: #57606a; }
+    .u { font-size: 12px; fill: #57606a; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+
+  <rect x="0" y="0" width="760" height="740" rx="12" fill="#ffffff"/>
+  <text class="h" x="380" y="34" text-anchor="middle" fill="#1f2328">Caleb Edge rack (6U UniFi Toolless Mini Rack, front view)</text>
+
+  <!-- Rack frame -->
+  <rect x="150" y="86" width="300" height="284" rx="8" fill="#f6f8fa" stroke="#424a53" stroke-width="2"/>
+  <rect x="160" y="92" width="10" height="272" fill="#d0d7de"/>
+  <rect x="430" y="92" width="10" height="272" fill="#d0d7de"/>
+
+  <!-- U labels (44 px per U) -->
+  <text class="u" x="140" y="123" text-anchor="end">U6</text>
+  <text class="u" x="140" y="167" text-anchor="end">U5</text>
+  <text class="u" x="140" y="211" text-anchor="end">U4</text>
+  <text class="u" x="140" y="255" text-anchor="end">U3</text>
+  <text class="u" x="140" y="299" text-anchor="end">U2</text>
+  <text class="u" x="140" y="343" text-anchor="end">U1</text>
+
+  <!-- U6 power strip -->
+  <rect x="176" y="101" width="248" height="34" rx="4" fill="#F1EFE8" stroke="#888780"/>
+  <text class="h" x="300" y="123" text-anchor="middle" fill="#444441">1U power strip</text>
+  <!-- U5 FortiGate -->
+  <rect x="176" y="145" width="248" height="34" rx="4" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="h" x="300" y="167" text-anchor="middle" fill="#3C3489">FortiGate 60F</text>
+  <!-- U4 patch panel -->
+  <rect x="176" y="189" width="248" height="34" rx="4" fill="#F1EFE8" stroke="#888780"/>
+  <text class="h" x="300" y="211" text-anchor="middle" fill="#444441">48-port Cat6A patch panel</text>
+  <!-- U3 3650 -->
+  <rect x="176" y="233" width="248" height="34" rx="4" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="h" x="300" y="255" text-anchor="middle" fill="#3C3489">Catalyst 3650-48 PoE</text>
+  <!-- U2 laptop shelf -->
+  <rect x="184" y="285" width="170" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="269" y="302" text-anchor="middle" fill="#085041">Server laptop (closed)</text>
+  <rect x="362" y="285" width="56" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="s" x="390" y="302" text-anchor="middle" fill="#085041">Dock</text>
+  <rect x="176" y="310" width="248" height="4" rx="1" fill="#B4B2A9"/>
+  <!-- U1 utility shelf -->
+  <rect x="184" y="329" width="114" height="24" rx="4" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="241" y="346" text-anchor="middle" fill="#085041">CloudKey G2+</text>
+  <rect x="306" y="329" width="112" height="24" rx="4" fill="#FAEEDA" stroke="#854F0B"/>
+  <text class="t" x="362" y="346" text-anchor="middle" fill="#633806">HT813</text>
+  <rect x="176" y="354" width="248" height="4" rx="1" fill="#B4B2A9"/>
+
+  <!-- Notes -->
+  <text class="s" x="466" y="123">Rack power</text>
+  <text class="s" x="466" y="160">Rackmount.IT 1U mount</text>
+  <text class="s" x="466" y="176">WAN ← ISP gateway</text>
+  <text class="s" x="466" y="211">Female-to-female couplers</text>
+  <text class="s" x="466" y="248">Access switch; PoE for APs + cameras</text>
+  <text class="s" x="466" y="264">Server, CloudKey, HT813, NAS</text>
+  <text class="s" x="466" y="292">HP EliteBook 840 G7, dock behind</text>
+  <text class="s" x="466" y="308">HA, Jellyfin, FreePBX, scripts</text>
+  <text class="s" x="466" y="336">Vented utility shelf</text>
+  <text class="s" x="466" y="352">Protect recorder · phone gateway</text>
+
+  <!-- Outside the rack -->
+  <text class="sec" x="40" y="412">Outside the rack</text>
+  <rect x="40" y="424" width="216" height="118" rx="6" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="148" y="447" text-anchor="middle" fill="#085041" font-weight="600">UGREEN DXP2800 NAS</text>
+  <text class="s" x="56" y="470">Jellyfin media library</text>
+  <text class="s" x="56" y="488">Long-term camera archives</text>
+  <text class="s" x="56" y="506">Server backups</text>
+  <text class="s" x="56" y="524">Other bulk storage</text>
+
+  <rect x="272" y="424" width="216" height="118" rx="6" fill="#F1EFE8" stroke="#888780"/>
+  <text class="t" x="380" y="447" text-anchor="middle" fill="#444441" font-weight="600">ISP gateway (behind TV)</text>
+  <text class="s" x="288" y="470">Keeps the phone service</text>
+  <text class="s" x="288" y="488">ISP Wi-Fi disabled</text>
+  <text class="s" x="288" y="506">LAN → FortiGate WAN</text>
+  <text class="s" x="288" y="524">TEL → HT813 FXO</text>
+
+  <rect x="504" y="424" width="216" height="118" rx="6" fill="#F1EFE8" stroke="#888780"/>
+  <text class="t" x="612" y="447" text-anchor="middle" fill="#444441" font-weight="600">APC UPS</text>
+  <text class="s" x="520" y="470">Sits beside the rack</text>
+  <text class="s" x="520" y="488">Fed by off-peak battery</text>
+  <text class="s" x="520" y="506">(charges off-peak via HA)</text>
+  <text class="s" x="520" y="524">Generator for long outages</text>
+
+  <!-- Phone path -->
+  <text class="sec" x="40" y="588">Phone path</text>
+  <rect x="30" y="602" width="104" height="54" rx="6" fill="#F1EFE8" stroke="#888780"/>
+  <text class="t" x="82" y="625" text-anchor="middle" fill="#444441">ISP TEL</text>
+  <text class="s" x="82" y="643" text-anchor="middle">phone line</text>
+  <line x1="136" y1="629" x2="147" y2="629" stroke="#57606a" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="150" y="602" width="104" height="54" rx="6" fill="#FAEEDA" stroke="#854F0B"/>
+  <text class="t" x="202" y="625" text-anchor="middle" fill="#633806">HT813 FXO</text>
+  <text class="s" x="202" y="643" text-anchor="middle" fill="#854F0B">line in</text>
+  <line x1="256" y1="629" x2="267" y2="629" stroke="#57606a" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="270" y="602" width="104" height="54" rx="6" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="t" x="322" y="625" text-anchor="middle" fill="#3C3489">Catalyst 3650</text>
+  <text class="s" x="322" y="643" text-anchor="middle" fill="#534AB7">SIP over LAN</text>
+  <line x1="376" y1="629" x2="387" y2="629" stroke="#57606a" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="390" y="602" width="104" height="54" rx="6" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="t" x="442" y="625" text-anchor="middle" fill="#085041">FreePBX</text>
+  <text class="s" x="442" y="643" text-anchor="middle" fill="#0F6E56">on the laptop</text>
+  <line x1="496" y1="629" x2="507" y2="629" stroke="#57606a" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="510" y="602" width="104" height="54" rx="6" fill="#FAEEDA" stroke="#854F0B"/>
+  <text class="t" x="562" y="625" text-anchor="middle" fill="#633806">HT813 FXS</text>
+  <text class="s" x="562" y="643" text-anchor="middle" fill="#854F0B">phone out</text>
+  <line x1="616" y1="629" x2="627" y2="629" stroke="#57606a" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="630" y="602" width="104" height="54" rx="6" fill="#F1EFE8" stroke="#888780"/>
+  <text class="t" x="682" y="625" text-anchor="middle" fill="#444441">Cordless</text>
+  <text class="s" x="682" y="643" text-anchor="middle">phone base</text>
+
+  <!-- Legend -->
+  <rect x="96" y="694" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7"/>
+  <text class="s" x="116" y="705">Network</text>
+  <rect x="210" y="694" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text class="s" x="230" y="705">Compute and storage</text>
+  <rect x="390" y="694" width="14" height="14" rx="3" fill="#FAEEDA" stroke="#854F0B"/>
+  <text class="s" x="410" y="705">Phone</text>
+  <rect x="490" y="694" width="14" height="14" rx="3" fill="#F1EFE8" stroke="#888780"/>
+  <text class="s" x="510" y="705">Power and passive</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1NjhhYmFmMS0wNzljLTRmZDItYmE4Ni00YWVmZTI4ZGMwNjYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaIE4rA9aJe1weaBJZHSemGcAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozMGE0NjBmNS05ZjMyLTQ5YmItOWY2NC03OTc0MzUwODczMWJscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNodZv62NNwsZSoerDvr8LpigAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgguUlcZ3KVtln+QQF9MbilP8N3WOaw4gVpvC1l6lEy5TekZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIaZvzgH2pKzuot5Kcf/280AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIEiRGIKUFerbu7zFfO/yFhkIJZz1bcXckJ2ux+zXVKJ6ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSNdZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjU2OGFiYWYxLTA3OWMtNGZkMi1iYTg2LTRhZWZlMjhkYzA2Ni9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjJmMmJkOTJkLTU3ZTMtNGNlNy1hODk5LWNmZWViYjM3YzhjNHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCC5SVxncpW2Wf5BAX0xuKU/w3dY5rDiBWm8LWXqUTLlN6JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggrA51JIGubmMcbMl9uDfyw4/Jo43ljvGA2iCMI5TioVGiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggZoXyPntj519judVxpej008aEqud8/SLpGr6Mj/0irf50Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQCBBZI5Ev1+1pYYm0jExD32+tvJr1VQUAmsxsziq8CaRUdWKIqDFpO6mZPt7LTBHvYTf7ivZydZxtpCAGeqjC1Y=</c2pa:manifest></metadata></svg>
