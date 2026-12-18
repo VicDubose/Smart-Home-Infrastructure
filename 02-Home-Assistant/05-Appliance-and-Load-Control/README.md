@@ -1,153 +1,107 @@
-# ⚡ Load Shaving & Appliance Control
+# Appliance and Load Control (Layer 3 load shaving)
 
-## 🎯 Purpose
+Big appliances are managed loads. The goal is more availability for the household
+while keeping most of the savings. The cheap window falls at awkward hours, so the
+rules hold loads only where it matters.
 
-Load shaving ensures the home does not run multiple high-energy appliances simultaneously during expensive or constrained energy periods.
-
-This system protects:
-- Battery longevity  
-- Cost efficiency  
-- Grid independence  
+> **Status (Dec 17, 2026):** built and deployed with the master switch off.
+> Goes live in January once Smart Control is on for both Samsung units.
 
 ---
 
-## 🧠 Why Load Shaving Exists
+## Devices
 
-The home operates as a battery-first energy system, not a grid-first system.
-
-Unlike traditional homes:
-- Power is finite (battery + solar)
-- Timing matters more than total usage
-- Multiple large loads can:
-  - Drain the battery too quickly  
-  - Force unnecessary grid usage  
-  - Trigger higher utility costs  
+| Appliance | Control path |
+|---|---|
+| Washer | Samsung, SmartThings: remote pause/resume (needs Smart Control on) |
+| Dryer | Samsung, SmartThings: remote pause/resume (needs Smart Control on) |
+| Dishwasher | Kasa smart plug: power gate + watt reading |
+| Den plug | Kasa smart plug: AC condensate pump / Christmas lights (seasonal) |
 
 ---
 
-## ⚡ Core Problem
+## When each appliance may start
 
-Running multiple high-load devices at the same time causes:
+| Appliance | Held during | Opens at |
+|---|---|---|
+| **Washer** | STRICT (peak) only | End of peak |
+| **Dryer** | STRICT + first half of NORMAL before CHEAP | 3:00 PM winter peak days · 8:00 PM summer peak days · 12:52 PM other days |
+| **Dishwasher** | Same as dryer | Same as dryer |
 
-- Rapid battery depletion  
-- Loss of off-grid coverage  
-- Increased dependency on grid power  
-- Reduced system efficiency  
+All three stay open through CHEAP until 4:45 AM.
 
----
-
-## 🔌 High-Impact Loads
-
-This system actively manages:
-
-- Washer  
-- Dryer  
-- Dishwasher  
-
-These devices are considered:
-
-> Flexible loads — meaning they can be delayed without impacting safety
+**Solar unlock** (opens early, even in peak, once live Powerwall data exists):
+- Washer and dishwasher: solar > 1 kW **and** Powerwall ≥ 85% or charging ≥ 1 kW
+- Dryer: solar > 1 kW **and** Powerwall ≥ 95%
 
 ---
 
-## ⚙️ Load Shaving Strategy
+## How a hold works
 
-### 1. Time-Based Enforcement (Alabama Power)
+1. A washer or dryer **starts outside its window**. After a 15-second grace period, HA pauses it.
+2. Every command is **checked**. If the machine didn't pause or resume, HA retries once,
+   then sends an urgent alert (Apple Home + HA).
+3. It **resumes on its own** when its window opens, or sooner when solar unlocks it.
+4. **Wet clothes come first:** a held washer runs within **3 hours** and a held dryer
+   within **60 minutes**, whatever the price.
+5. **Run Now** (one tap per appliance) overrides for one cycle and clears itself at the end.
 
-- CHEAP window → loads allowed  
-- NORMAL / CAUTION → limited usage  
-- STRICT (peak) → loads blocked  
+**Never interrupted:** a running washer or dishwasher always finishes.
+The dryer is the only exception: during peak it can be paused **once per cycle**,
+and only while buying grid power or with the Powerwall below 80%.
 
----
-
-### 2. Battery-Aware Behavior
-
-Loads are restricted when:
-- Battery must carry the home  
-- Energy must be preserved for later windows  
-
----
-
-### 3. Solar Utilization
-
-When solar is available:
-- Loads are encouraged to run  
-- Energy is consumed locally instead of wasted  
+**Dishwasher:** the Kasa plug lets the last load finish (with a 5-minute "really done"
+check so pauses between wash phases don't count), then cuts power until the window
+opens. Tap **"Loaded / Ready"** to get a "press Start" notice when it opens.
 
 ---
 
-### 4. No Load Stacking
+## No stacking
 
-System prevents:
+Outside CHEAP, **one big load at a time**. A second start waits until the first
+finishes. Held loads resume one at a time, dryer first (wet clothes).
 
-- Washer + Dryer running together  
-- Dishwasher running during peak  
-- EV charging overlapping heavy loads  
+On the RTA demand charge ($1.50/kW of the month's highest 15 minutes), stacking costs
+money in every window, not just peak. The **grid cap** backs this up: car amps drop
+first, then the dryer pauses.
 
----
-
-## 🧠 Appliance Behavior
-
-### Dishwasher
-
-- Only allowed during CHEAP window  
-- Immediately turned off if outside allowed time  
-
----
-
-### Washer
-
-- Allowed during savings window  
-- If started outside window:
-  - 15-second grace period  
-  - Automatically paused  
-  - User notified via Apple Home  
+```mermaid
+flowchart LR
+    START["Appliance starts"] --> OK{"Window open<br/>or solar unlock<br/>or Run Now?"}
+    OK -->|no| HOLD["Pause after 15 s<br/>resume when open<br/>or wet-clothes limit"]
+    OK -->|yes| STACK{"Another big load<br/>running, outside CHEAP?"}
+    STACK -->|yes| HOLD
+    STACK -->|no| RUN["Runs"]
+```
 
 ---
 
-### Dryer (Planned / Partial)
+## Health checks
 
-- High consumption device  
-- Restricted to CHEAP window only  
-
----
-
-## 🔔 User Interaction Model
-
-This system is designed to:
-
-- Allow normal usage  
-- Detect incorrect usage  
-- Correct behavior automatically  
-- Notify the user when intervention occurs  
+- **SmartThings offline** for 30 minutes → urgent alert (HA can't hold or resume a machine it can't see).
+- **Smart Control off** → urgent alert instead of a silent failed command.
+- **Kasa plug didn't switch** → urgent alert.
 
 ---
 
-## ⚡ Design Philosophy
+## Den plug: two jobs, one plug
 
-- Prevent bad energy decisions automatically  
-- Avoid requiring user awareness of time windows  
-- Maintain comfort while optimizing cost  
+| Season | Job | Rules |
+|---|---|---|
+| **Jan 2 – Oct 31** | Den AC condensate pump | On in cool / dry / auto · off after 5 min of heat or 10 min off |
+| **Nov 1 – Jan 1** | Outdoor Christmas lights | On 30 min before sunset (not before 3 PM) · off at 10 PM · max 6 h · never in peak |
 
----
-
-## 🧠 System Impact
-
-Load shaving directly supports:
-
-- 15–17 hour off-grid operation  
-- Reduced peak energy usage  
-- Improved battery efficiency  
-- Lower monthly utility costs  
+- HA sends reminders to swap what's plugged in on **Nov 1** and **Jan 2**.
+- If the den AC cools during Christmas season, you get a warning, because the pump is unplugged.
 
 ---
 
-## ⚡ Summary
+## Code in this folder
 
-Load shaving ensures energy is used:
+| File | Role |
+|---|---|
+| `l3_05_load_shaving.yaml` | Washer / dryer / dishwasher rules, no-stacking, grid cap, health alerts |
+| `den_plug_pump_xmas.yaml` | Den plug: condensate pump + Christmas lights timer |
 
-- At the right time  
-- By the right devices  
-- Without overlapping demand  
-
-This allows the home to operate as a coordinated energy system, not a collection of independent appliances.
+Retired Dec 2026 (replaced by `l3_05`): `washer_smartthings_admin.yaml`,
+`laundry_time_windows.yaml`, `dishwasher_cheap_enforcement.yaml`.
