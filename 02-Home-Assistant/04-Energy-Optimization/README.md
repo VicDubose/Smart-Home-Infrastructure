@@ -1,307 +1,232 @@
-# 🏠 HOME ENERGY POLICY — FINAL SOLAR ARCHITECTURE
+# Layer 3 — Energy Optimization
 
-Dolomite House — Solar Operational Spec (Final)  
-Battery-first, automation-governed residential microgrid design  
+Layer 3 turns the house into a time-controlled residential microgrid on Alabama
+Power's **Rate RTA** (Residential Time Advantage) with the EV Night Charging
+discount. It decides **when** energy is bought, stored, used and deferred.
+It can never override Layer 0 (safety) or Layer 1 (dog baseline).
 
----
+> **Status (Dec 17, 2026):** Batch 1 is live: time engine with holidays, the
+> car charge guard, and demand monitoring. Load shaving goes live in January.
+> The Powerwall manager and the solar car loop are built but switched off
+> until the Powerwall 3 is commissioned and reporting live power.
 
-## 🎯 CORE PRIORITY ORDER
+**Priority order:** dog safety → human comfort → energy efficiency → grid cost → battery preservation
 
-1. Dogs Safety  
-2. Human Comfort  
-3. Energy Efficiency  
-4. Grid Cost Optimization  
-5. Battery Preservation  
 
-**Safety overrides cost. Layer 0 always wins.**
-
----
-
-## 🧱 SYSTEM STRUCTURE — 4.5 ENERGY LAYERS
-
-(See Layers 0 → 2.5 in system documentation)
 
 ---
 
-# ⚡ Layer 3 — Energy Optimization (Core System)
+## Hardware
 
-## 🎯 Objective
-
-Layer 3 transforms the home into a **self-managed residential microgrid** by controlling:
-
-- When energy is used  
-- When energy is stored  
-- When energy is deferred  
-
-The goal is not just reducing usage — it is **controlling time**.
+| Item | Detail |
+|---|---|
+| Solar | ~5.98 kW DC, east/west split (treated as 6 kW) |
+| Battery | Tesla Powerwall 3, 13.5 kWh usable (installed; not yet commissioned) |
+| EV | Tesla Model 3 ("Shadow"), Wall Connector at 32 A |
+| Home load | ~12–13 kWh/day |
+| Integration | Teslemetry (Powerwall + car), all IDs mapped in one adapter file |
 
 ---
 
-## 📊 SYSTEM VISIBILITY (REAL-TIME CONTROL)
+## How it works
 
-![Energy Distribution Dashboard](../Screenshots/IMG_1579.png)
+1. **The time engine sets the mode:** CHEAP, NORMAL or STRICT, holiday-aware.
+2. **Policy sensors decide:** "car may charge", "dryer may run", "Powerwall reserve target".
+3. **Automations follow the sensor**, verify the device obeyed, retry once, and alert if it didn't.
+4. **Monitoring records what happened:** peak kWh, 15-minute demand by window, off-grid hours.
+5. **Alabama Power's own meter data validates it** (daily usage vs Powerwall).
 
-This dashboard represents:
-
-- Real-time solar generation  
-- Battery charge/discharge  
-- Grid interaction  
-- Device-level control (Tesla, HVAC, loads)  
-
-👉 This is the **live control layer** of the system.
+Every feature has its own on/off switch, so each batch rolls out on its own.
 
 ---
 
-## ☀️ SYSTEM HARDWARE BASELINE
+## Time engine (`power_time_windows.yaml`)
 
-- Solar: ~5.98 kW DC (east/west split)  
-- Battery: Tesla Powerwall 3 — 13.5 kWh usable  
-- Home Load Target: ~12–13 kWh/day  
-- Rate Plan: Alabama Power RTA (Time-of-Use)  
+| Mode | When | Used for |
+|---|---|---|
+| **CHEAP** | 9:00 PM – 4:45 AM, every day | EV charging (night discount), deferred loads |
+| **STRICT** | Winter (Nov–Mar) weekdays 5–9 AM · Summer (Jun–Sep) weekdays 1–7 PM | Peak: battery carries, big loads held |
+| **NORMAL** | Everything else | Solar first, battery second |
 
----
-
-## ⏱️ OFF-GRID TARGET
-
-```
-15–17 hours per day off-grid (standard target)
-```
-
----
-
-## ☀️ SUMMER PERFORMANCE MODEL (BIRMINGHAM, AL)
-
-### 🔋 Battery-Only Runtime
-
-```
-13.5 kWh ÷ 12 kWh/day ≈ 1.1 days
-```
-
-👉 ~26–28 hours runtime without solar  
+- **4:45 AM buffer:** CHEAP ends 15 minutes before the night discount and the winter peak.
+- **Shoulder months** (Apr, May, Oct) have no peak.
+- **RTA holidays have no peak:** New Year's Day, Independence Day, Labor Day,
+  Thanksgiving and Christmas. A holiday on Sunday moves to Monday. HVAC and
+  appliances see this too, because the rule lives in the time engine itself.
+- **Day-before heads-up:** HA sends a notice the evening before any holiday.
 
 ---
 
-### ☀️ Solar + Battery Runtime
+## Demand charge
 
-```
-Indefinite off-grid operation during sustained summer sun
-```
+Rate RTA bills **$1.50 per kW** of the month's highest **15-minute demand**, measured
+**in any hour**, not just peak. Layer 3:
 
----
-
-### ✅ Practical Expectation
-
-```
-22–24 hours off-grid daily (realistic upper range)
-```
+- tracks a rolling 15-minute average of grid import
+- keeps the month's highest value **separately for CHEAP, NORMAL and STRICT**, so it
+  shows which window is setting the bill
+- writes each new monthly high to the Logbook with the time, window and what was running
+- shows the running dollar estimate on the dashboard
+- enforces an optional **grid cap** (8 kW default): car amps drop first, then the dryer pauses
 
 ---
 
-## ❄️ WINTER PERFORMANCE MODEL
+## Powerwall governance (`l3_02`, staged)
 
-```
-Time-constrained instead of energy-constrained
-```
+HA keeps control of the Powerwall through three settings: operation mode
+(always Self-Powered), backup reserve, and grid charging. First match wins:
 
----
+| Situation | Reserve | Grid charging | Effect |
+|---|---|---|---|
+| **Storm** (manual storm mode, or Tesla's storm-active signal) | 100% | On | Battery held full for outages |
+| **Fill day** | 100% | On | Battery reset to full at economy rates |
+| **CHEAP** | Charge at 9 PM (snapshot) | Off | Battery idles; house runs on the cheapest grid power |
+| **Otherwise** | 20% | Off | **Battery carries the house** |
 
-## 🔄 BATTERY FILL DAYS (CRITICAL)
+- **Storm Watch** in the Tesla app is a feature *setting*, not a storm. HA only
+  treats a storm as active from its own storm switch or Tesla's storm-active signal.
+- **Peak guard:** grid charging stays off, so the Powerwall never buys peak power.
+  Solar charging is always allowed.
+- **No export:** "Allow export" stays at *Never*. Excess solar goes to the car.
+- Settings changed in the Tesla app are put back within 15 minutes.
 
-Scheduled:
-- New Year’s Day  
-- Labor Day  
-- Thanksgiving  
-- Christmas  
+**Fill days:** New Year's Day, Labor Day, Thanksgiving, Christmas (Sunday → Monday).
+All have no peak, so refilling the battery from the grid costs economy rates.
 
----
-
-### Purpose
-
-```
-Reset battery state and prevent multi-day energy deficit
+```mermaid
+flowchart TD
+    S(["Every change + every 15 min"]) --> ST{"Storm active?"}
+    ST -->|yes| A["Reserve 100% · grid charging on"]
+    ST -->|no| F{"Fill day?"}
+    F -->|yes| A
+    F -->|no| C{"CHEAP?"}
+    C -->|yes| H["Reserve = 9 PM charge<br/>battery idles, grid carries"]
+    C -->|no| B["Reserve 20%<br/>battery carries the house"]
 ```
 
 ---
 
-### Why This Works
+## Tesla Model 3 (`l3_03`, live)
 
-```
-These days are excluded from Alabama Power peak rate enforcement
-```
+The Tesla app's **Scheduled Charging (9 PM at Home)** starts the night charge.
+HA is the **guard**: it only acts while the car is at home, so public charging
+is never touched.
 
-Meaning:
+| Situation | Home charging |
+|---|---|
+| **Emergency** (below 10%, until 30%) | Always allowed, even in peak or a storm |
+| Storm active | Held |
+| STRICT (peak) | Held, unless the solar loop is running it |
+| CHEAP | Allowed |
+| NORMAL | Only from solar |
 
-- No STRICT windows  
-- No penalty for high usage  
-- Full-day flexibility  
+- **Emergency latch:** stored, so a restart can't reset the 10 → 30% band. An
+  unknown battery reading (car asleep) is never treated as 0%.
+- **Verified:** every start/stop is checked and retried once. A start that should
+  have happened is retried by HA 10 minutes after charging becomes allowed.
+  Everything is re-checked every 15 minutes.
 
----
+**Charge limit rules**
 
-### Strategic Advantage
-
-- Run home fully on grid without penalty  
-- Recharge Powerwall to 100%  
-- Reset system state  
-
----
-
-### Design Philosophy
-
-```
-Use utility-defined “free” days to reset system state
-instead of fighting seasonal solar limitations.
-```
-
----
-
-## ⏱️ TIME ENGINE (RTA GOVERNANCE)
-
-- CHEAP → ~9 PM → 4:45 AM  
-- STRICT → Peak windows  
-- NORMAL → Everything else  
+| When | Limit |
+|---|---|
+| Normal days | **80%** |
+| Fill day, at home | **60%** for that day, back to 80% after |
+| Solar is spilling (Powerwall 95–100%, car within 6% of its limit) | **+10%** once |
+| Car leaves home | Back to 80% once. A limit raised by hand after that is kept |
 
 ---
 
-## 🔋 POWERWALL GOVERNANCE
+## Solar car loop (`l3_04`, staged)
 
-Battery carries when:
+The car follows the Powerwall's charge, not a power calculation:
 
-- NOT cheap  
-- NOT storm override  
-- NOT fill day  
-- Above reserve (~20%)  
+| Powerwall | Car |
+|---|---|
+| Below 85% | Off |
+| 85% | 5 A |
+| Each +1% | +5 A (at most 5 A per minute) |
+| 91–100% | 32 A (Wall Connector max) |
 
----
+- **Drain guard:** if the car pulls the Powerwall more than **2%** below its high
+  point (or the house starts buying grid power), the car stops. It restarts once
+  the Powerwall recovers, capped 5 A lower for the rest of the day. It resets at sunrise.
+- Never interrupts the emergency charge.
+- Releases at sunset, when the car is unplugged or full, or below 85%.
 
-## 🚗 TESLA MODEL 3 — ENERGY SINK
-
-Tesla acts as:
-
-```
-Dynamic solar overflow absorber
-```
-
----
-
-## ⚡ LOAD SHEDDING STRATEGY
-
-```
-Never stack major loads during expensive windows
+```mermaid
+flowchart LR
+    SUN["Solar"] --> HOME["House"]
+    HOME --> PW["Powerwall fills first"]
+    PW -->|"≥ 85%"| CAR["Car ramps +5 A per %"]
+    CAR -->|"drains PW > 2%"| STOP["Car stops · restarts lower"]
 ```
 
 ---
 
-## 📈 VALIDATION LAYER (UTILITY VS REAL-TIME)
+## Monitoring and validation (`l3_06`)
 
-![Alabama Power Usage Validation](../Screenshots/IMG_1581.png)
+| Measure | How |
+|---|---|
+| kWh bought in peak / off-peak | Daily and monthly meters switched by the time engine |
+| 15-minute demand | Time-weighted rolling average of grid import |
+| Monthly max demand | Overall + per window, kept through restarts |
+| Off-grid hours today | Time with grid import below 50 W |
+| Peak import alert | Buying > 0.5 kW for 10 min during STRICT |
 
-This chart represents:
+**Utility vs Powerwall:** the Alabama Power importer on SKYNET writes daily usage
+into HA long-term statistics. The dashboard plots it **side by side with the
+Powerwall's daily grid import**, so drift between the meter and the gateway shows up.
 
-- Alabama Power recorded daily kWh usage  
-- Utility-side billing data  
-
----
-
-## 📊 DATA VALIDATION & SOURCE OF TRUTH
-
-### 🔗 Alabama Power Scraper (Source Code)
-
-```
-03-RDP-VM-Infrastructure/Docker/alabama-power-scraper.py
-```
-
-This script:
-
-- Logs into Alabama Power  
-- Scrapes hourly kWh usage  
-- Pushes data into Home Assistant  
-
----
-
-### Real-Time System (Control Layer)
-
-- Tesla Powerwall telemetry (minute-level)  
-- Home Assistant calculations  
-- Solar + battery flow  
-
----
-
-### Alabama Power Scraper (Ground Truth)
-
-Provides:
-
-```
-Utility-recorded hourly energy usage (billing source of truth)
+```text
+Powerwall → HA policy → devices
+      ↓
+Alabama Power meter → side-by-side check → tuning
 ```
 
 ---
 
-### 🧠 Why This Matters
+## Dashboards
 
-- Validates automation accuracy  
-- Detects drift between systems  
-- Aligns behavior with actual billing  
-
----
-
-### 🔁 Closed-Loop System
-
-```
-Powerwall → HA logic → automation  
-        ↓
-Alabama Power → validation → tuning
-```
+- **Energy** (YAML, `dashboards/l3_energy.yaml`): today's window strip, device board with progress bars, one-tap overrides.
+- **Energy Command Center:** power-mode bar with a 24-hour strip, device activity
+  coloured by the window it ran in, demand by window, Powerwall policy, car decision
+  panel, and the Alabama Power vs Powerwall daily chart.
 
 ---
 
-## 🧠 SYSTEM BEHAVIOR (DAILY FLOW)
+## Performance targets
 
-Morning  
-→ Battery finishes discharge  
-
-Midday  
-→ Solar powers home + charges battery  
-
-Afternoon  
-→ Tesla absorbs excess  
-
-Evening  
-→ Battery carries home  
-
-Night  
-→ Optional grid usage  
+| | Target |
+|---|---|
+| Daily off-grid | 15–17 h baseline |
+| Summer | 22–24 h on good sun |
+| Winter | Time-limited, reset by fill days |
+| Battery only | ~26–28 h at 12 kWh/day |
 
 ---
 
-## 🧠 SYSTEM IDENTITY
+## Code in this folder
 
-```
-Residential microgrid with time-based energy control
-```
-
-- Solar = generation  
-- Powerwall = time-shifting  
-- Tesla = energy sink  
-- HA = orchestrator  
-- Grid = fallback  
-
----
-
-## 🧠 FINAL SUMMARY
-
-Layer 3 enables:
-
-- ~17 hours off-grid baseline  
-- Near full-day off-grid in summer  
-- Stable winter operation via reset strategy  
-- Verified energy tracking using utility data  
-- Intelligent load coordination  
+| File | Role |
+|---|---|
+| `power_time_windows.yaml` | Time engine (CHEAP / NORMAL / STRICT + holidays) |
+| `layer3/l3_00_adapter.yaml` | The only file naming Tesla / SmartThings / Kasa entities; verified control scripts |
+| `layer3/l3_01_calendar.yaml` | Fill days, dryer window, today's window + countdown |
+| `layer3/l3_02_powerwall_reserve.yaml` | Powerwall reserve manager |
+| `layer3/l3_03_tesla_charge.yaml` | Car guard, emergency latch, limit rules |
+| `layer3/l3_04_solar_loop.yaml` | Solar car ramp + drain guard |
+| `layer3/l3_06_monitoring.yaml` | Peak kWh, demand by window, off-grid hours |
+| `layer3/l3_07_dashboard.yaml` | Device status sensors for the dashboards |
+| `custom_templates/l3_rta.jinja` | RTA calendar macros |
+| `custom_templates/l3_ui.jinja` | Dashboard text helpers |
+| `dashboards/l3_energy.yaml` | Energy dashboard |
+| `layer3/README.md` | Install, batches, register findings |
 
 ---
 
-## ⚡ ONE-LINE SUMMARY
+## One-line summary
 
-```
-Layer 3 converts solar production into time-controlled independence,
-validated against real utility billing data.
-```
+Layer 3 converts solar into time-controlled independence: it buys power only
+when it's cheap, holds big loads out of peak, and checks itself against the
+utility's own meter.
