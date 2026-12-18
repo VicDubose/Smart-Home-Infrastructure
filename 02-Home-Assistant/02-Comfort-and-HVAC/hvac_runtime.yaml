@@ -1,0 +1,363 @@
+############################################################
+# HVAC DAILY RUNTIME PACKAGE
+#
+# Source climate entities:
+# Living Room:      climate.air_conditioner_2
+# Master Bedroom:   climate.air_conditioner_3
+# Bedroom 2:        climate.air_conditioner
+# Den:              climate.air_conditioner_4
+############################################################
+
+
+############################################################
+# TEMPLATE ENTITIES
+############################################################
+
+template:
+  # Running binary sensors (lr/bed1/bed2/den_hvac_running) are defined once,
+  # in hvac_runtime_24h.yaml (the Tuya-aware version). Duplicate removed 2026-12.
+
+  ##########################################################
+  # READABLE DAILY RUNTIME SENSORS
+  ##########################################################
+
+  - sensor:
+      - name: "LR HVAC Runtime Today"
+        unique_id: lr_hvac_runtime_today
+        icon: mdi:timer-outline
+        state: >
+          {% set hours =
+            states(
+              'sensor.lr_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set minutes =
+            (hours * 60) | round(0) | int
+          %}
+          {% set h = minutes // 60 %}
+          {% set m = minutes % 60 %}
+          {{ h }}h {{ '%02d' | format(m) }}m
+        attributes:
+          room: "Living Room"
+          decimal_hours: >
+            {{
+              states(
+                'sensor.lr_hvac_runtime_today_raw'
+              ) | float(0) | round(3)
+            }}
+          total_minutes: >
+            {{
+              (
+                states(
+                  'sensor.lr_hvac_runtime_today_raw'
+                ) | float(0) * 60
+              ) | round(0) | int
+            }}
+          currently_running: >
+            {{
+              is_state(
+                'binary_sensor.lr_hvac_running',
+                'on'
+              )
+            }}
+
+      - name: "Bed1 HVAC Runtime Today"
+        unique_id: bed1_hvac_runtime_today
+        icon: mdi:timer-outline
+        state: >
+          {% set hours =
+            states(
+              'sensor.bed1_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set minutes =
+            (hours * 60) | round(0) | int
+          %}
+          {% set h = minutes // 60 %}
+          {% set m = minutes % 60 %}
+          {{ h }}h {{ '%02d' | format(m) }}m
+        attributes:
+          room: "Master Bedroom"
+          decimal_hours: >
+            {{
+              states(
+                'sensor.bed1_hvac_runtime_today_raw'
+              ) | float(0) | round(3)
+            }}
+          total_minutes: >
+            {{
+              (
+                states(
+                  'sensor.bed1_hvac_runtime_today_raw'
+                ) | float(0) * 60
+              ) | round(0) | int
+            }}
+          currently_running: >
+            {{
+              is_state(
+                'binary_sensor.bed1_hvac_running',
+                'on'
+              )
+            }}
+
+      - name: "Bed2 HVAC Runtime Today"
+        unique_id: bed2_hvac_runtime_today
+        icon: mdi:timer-outline
+        state: >
+          {% set hours =
+            states(
+              'sensor.bed2_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set minutes =
+            (hours * 60) | round(0) | int
+          %}
+          {% set h = minutes // 60 %}
+          {% set m = minutes % 60 %}
+          {{ h }}h {{ '%02d' | format(m) }}m
+        attributes:
+          room: "Bedroom 2"
+          decimal_hours: >
+            {{
+              states(
+                'sensor.bed2_hvac_runtime_today_raw'
+              ) | float(0) | round(3)
+            }}
+          total_minutes: >
+            {{
+              (
+                states(
+                  'sensor.bed2_hvac_runtime_today_raw'
+                ) | float(0) * 60
+              ) | round(0) | int
+            }}
+          currently_running: >
+            {{
+              is_state(
+                'binary_sensor.bed2_hvac_running',
+                'on'
+              )
+            }}
+
+      - name: "Den HVAC Runtime Today"
+        unique_id: den_hvac_runtime_today
+        icon: mdi:timer-outline
+        state: >
+          {% set hours =
+            states(
+              'sensor.den_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set minutes =
+            (hours * 60) | round(0) | int
+          %}
+          {% set h = minutes // 60 %}
+          {% set m = minutes % 60 %}
+          {{ h }}h {{ '%02d' | format(m) }}m
+        attributes:
+          room: "Den"
+          decimal_hours: >
+            {{
+              states(
+                'sensor.den_hvac_runtime_today_raw'
+              ) | float(0) | round(3)
+            }}
+          total_minutes: >
+            {{
+              (
+                states(
+                  'sensor.den_hvac_runtime_today_raw'
+                ) | float(0) * 60
+              ) | round(0) | int
+            }}
+          currently_running: >
+            {{
+              is_state(
+                'binary_sensor.den_hvac_running',
+                'on'
+              )
+            }}
+
+      - name: "HVAC Total Runtime Today"
+        unique_id: hvac_total_runtime_today
+        icon: mdi:timer-cog-outline
+        state: >
+          {% set lr =
+            states(
+              'sensor.lr_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set bed1 =
+            states(
+              'sensor.bed1_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set bed2 =
+            states(
+              'sensor.bed2_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+          {% set den =
+            states(
+              'sensor.den_hvac_runtime_today_raw'
+            ) | float(0)
+          %}
+
+          {% set minutes =
+            (
+              (lr + bed1 + bed2 + den) * 60
+            ) | round(0) | int
+          %}
+
+          {% set h = minutes // 60 %}
+          {% set m = minutes % 60 %}
+
+          {{ h }}h {{ '%02d' | format(m) }}m
+        attributes:
+          decimal_hours: >
+            {% set lr =
+              states(
+                'sensor.lr_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set bed1 =
+              states(
+                'sensor.bed1_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set bed2 =
+              states(
+                'sensor.bed2_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set den =
+              states(
+                'sensor.den_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {{ (lr + bed1 + bed2 + den) | round(3) }}
+
+          total_minutes: >
+            {% set lr =
+              states(
+                'sensor.lr_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set bed1 =
+              states(
+                'sensor.bed1_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set bed2 =
+              states(
+                'sensor.bed2_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {% set den =
+              states(
+                'sensor.den_hvac_runtime_today_raw'
+              ) | float(0)
+            %}
+            {{
+              (
+                (lr + bed1 + bed2 + den) * 60
+              ) | round(0) | int
+            }}
+
+          living_room: >
+            {{
+              states(
+                'sensor.lr_hvac_runtime_today'
+              )
+            }}
+
+          master_bedroom: >
+            {{
+              states(
+                'sensor.bed1_hvac_runtime_today'
+              )
+            }}
+
+          bedroom_2: >
+            {{
+              states(
+                'sensor.bed2_hvac_runtime_today'
+              )
+            }}
+
+          den: >
+            {{
+              states(
+                'sensor.den_hvac_runtime_today'
+              )
+            }}
+
+          active_units: >
+            {{
+              [
+                is_state(
+                  'binary_sensor.lr_hvac_running',
+                  'on'
+                ),
+                is_state(
+                  'binary_sensor.bed1_hvac_running',
+                  'on'
+                ),
+                is_state(
+                  'binary_sensor.bed2_hvac_running',
+                  'on'
+                ),
+                is_state(
+                  'binary_sensor.den_hvac_running',
+                  'on'
+                )
+              ]
+              | select('equalto', true)
+              | list
+              | count
+            }}
+
+
+############################################################
+# HISTORY STATS
+#
+# These calculate how many hours each binary sensor has
+# remained ON since midnight.
+############################################################
+
+sensor:
+  - platform: history_stats
+    name: "LR HVAC Runtime Today Raw"
+    unique_id: lr_hvac_runtime_today_raw
+    entity_id: binary_sensor.lr_hvac_running
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+  - platform: history_stats
+    name: "Bed1 HVAC Runtime Today Raw"
+    unique_id: bed1_hvac_runtime_today_raw
+    entity_id: binary_sensor.bed1_hvac_running
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+  - platform: history_stats
+    name: "Bed2 HVAC Runtime Today Raw"
+    unique_id: bed2_hvac_runtime_today_raw
+    entity_id: binary_sensor.bed2_hvac_running
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+  - platform: history_stats
+    name: "Den HVAC Runtime Today Raw"
+    unique_id: den_hvac_runtime_today_raw
+    entity_id: binary_sensor.den_hvac_running
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"

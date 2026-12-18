@@ -1,0 +1,52 @@
+# Public copy: the Jarvis server address is replaced with <jarvis-server>.
+
+# ==================================================
+# JARVIS HVAC INTELLIGENCE
+# Home Assistant read-only dashboard integration
+# ==================================================
+
+input_select:
+  jarvis_hvac_chart_period:
+    name: Jarvis HVAC chart period
+    icon: mdi:calendar-range
+    options:
+      - 24 hours
+      - 7 days
+      - 30 days
+    initial: 24 hours
+
+# ==================================================
+# READ-ONLY JARVIS AUDIT STATUS
+# Source: Jarvis Ubuntu HVAC review dashboard
+# ==================================================
+
+rest:
+  - resource: "http://<jarvis-server>:8791/api/status"
+    method: GET
+    scan_interval: 300
+    timeout: 10
+
+    sensor:
+      - name: Jarvis HVAC Dashboard Status
+        unique_id: jarvis_hvac_dashboard_status
+        icon: mdi:clipboard-check-outline
+
+        value_template: >
+          {{ value_json.state | default('unavailable') }}
+
+        json_attributes:
+          - latest_week
+          - latest_workspace_status
+          - latest_week_accepted
+          - latest_accepted_week
+          - stage_status
+          - latest_accepted_stage_status
+          - configured
+          - timer
+          - enabled
+          - active
+          - last_trigger
+          - next_trigger
+          - last_service_start
+          - last_service_end
+          - last_result

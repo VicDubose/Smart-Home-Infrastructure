@@ -1,0 +1,165 @@
+#############################################################################
+# packages/hvac_room_compensation.yaml
+#
+# ROOM-SENSOR COMPENSATION (heat only) - Living Room, Master Bedroom, Bedroom 2
+#
+# WHY
+# The Della heads regulate on their own sensor up at the ceiling, which reads
+# 5-8°F (up to ~13°F at night) warmer than the room. The head thinks it has
+# reached target and throttles down while the room stays cold. On Dec 11-12
+# the Living Room fell to 61.5°F with a 70°F target; when the setpoint was
+# raised the room recovered ~6°F in 90 min, so capacity is fine.
+#
+# WHAT IT DOES (behind the scenes, no dashboard changes)
+# - Every 20 min, per zone, compares the ROOM sensor with the zone's SmartRec
+#   target (sensor.lr_target_f / bed1_target_f / bed2_target_f - unchanged).
+#     offset 0 and room more than 3°F below target -> start: offset +1
+#     offset >0 and room still more than 1°F below  -> offset +1
+#       (no step up while the room is already rising >= 0.5°F per step)
+#     room more than 1°F above target  -> offset -1
+#     otherwise                        -> hold
+# - Offset range 0..+6°F. The head setpoint never goes above 80°F.
+# - The existing live target loops (smartrec_live_target_enforcement_all.yaml)
+#   send target + offset to the head in heat mode. They stay the only writer.
+# - Unit not heating (off / cool / dry / fan), zone SmartRec disabled, or an
+#   emergency running -> offset resets to 0.
+# - Den has no room sensor, so it is not compensated.
+# Note: the working variable is cur_off, not "off" - YAML reads a bare off: key
+# as the boolean False, which made HA reject this automation (fixed 2026-12-14).
+#############################################################################
+
+input_number:
+  hvac_comp_lr_offset:
+    name: Room compensation offset - Living Room
+    min: 0
+    max: 6
+    step: 1
+    unit_of_measurement: "°F"
+    mode: box
+  hvac_comp_bed1_offset:
+    name: Room compensation offset - Master Bedroom
+    min: 0
+    max: 6
+    step: 1
+    unit_of_measurement: "°F"
+    mode: box
+  hvac_comp_bed2_offset:
+    name: Room compensation offset - Bedroom 2
+    min: 0
+    max: 6
+    step: 1
+    unit_of_measurement: "°F"
+    mode: box
+  # last room reading, used to tell "already warming up" from "stuck"
+  hvac_comp_lr_last_room:
+    name: Room compensation last room temp - Living Room
+    min: 0
+    max: 120
+    step: 0.1
+    mode: box
+  hvac_comp_bed1_last_room:
+    name: Room compensation last room temp - Master Bedroom
+    min: 0
+    max: 120
+    step: 0.1
+    mode: box
+  hvac_comp_bed2_last_room:
+    name: Room compensation last room temp - Bedroom 2
+    min: 0
+    max: 120
+    step: 0.1
+    mode: box
+
+automation:
+  - id: hvac_room_compensation_engine
+    alias: "HVAC - Room-sensor compensation (every 20 min)"
+    mode: single
+    trigger:
+      - platform: time_pattern
+        minutes: "/20"
+    variables:
+      max_off: 6
+      ceiling: 80
+      start_gap: 3   # don't start until the room is more than 3°F below target
+      keep_gap: 1    # once started, keep stepping while still more than 1°F below
+      zones:
+        - id: lr
+          name: Living Room
+          climate: climate.air_conditioner_2
+          room: sensor.shelly_wave_h_t_sensor_air_temperature
+          enabled: input_boolean.lr_smartrec_enabled
+        - id: bed1
+          name: Master Bedroom
+          climate: climate.air_conditioner_3
+          room: sensor.shelly_wave_h_t_sensor_mb_air_temperature
+          enabled: input_boolean.bed1_smartrec_enabled
+        - id: bed2
+          name: Bedroom 2
+          climate: climate.air_conditioner
+          room: sensor.shelly_wave_h_t_sensor_air_temperature_2
+          enabled: input_boolean.bed2_smartrec_enabled
+    action:
+      - repeat:
+          for_each: "{{ zones }}"
+          sequence:
+            - variables:
+                off_e: "input_number.hvac_comp_{{ repeat.item.id }}_offset"
+                last_e: "input_number.hvac_comp_{{ repeat.item.id }}_last_room"
+                cur_off: "{{ states(off_e) | float(0) }}"
+                r_raw: "{{ states(repeat.item.room) }}"
+                room: "{{ r_raw | float(none) if r_raw not in ['unknown', 'unavailable', 'none', ''] else none }}"
+                t_raw: "{{ states('sensor.' ~ repeat.item.id ~ '_target_f') }}"
+                target: "{{ t_raw | float(none) if t_raw not in ['unknown', 'unavailable', 'none', ''] else none }}"
+                last: "{{ states(last_e) | float(0) }}"
+                active: >
+                  {{ is_state(repeat.item.climate, 'heat')
+                     and is_state(repeat.item.enabled, 'on')
+                     and not is_state('binary_sensor.l0_emergency_active', 'on') }}
+            - choose:
+                # not heating / disabled / emergency: back to 0
+                - conditions: "{{ not active }}"
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: "{{ cur_off != 0 or last != 0 }}"
+                      then:
+                        - service: input_number.set_value
+                          target: {entity_id: "{{ off_e }}"}
+                          data: {value: 0}
+                        - service: input_number.set_value
+                          target: {entity_id: "{{ last_e }}"}
+                          data: {value: 0}
+                # sensor or target missing: hold
+                - conditions: "{{ room is none or target is none }}"
+                  sequence: []
+              default:
+                - variables:
+                    err: "{{ target - room }}"
+                    rising: "{{ (room - last) if last > 0 else 0 }}"
+                    new_off: >
+                      {% set need = start_gap if cur_off == 0 else keep_gap %}
+                      {% if err > need and cur_off < max_off and (target + cur_off) < ceiling and rising < 0.5 %}
+                        {{ cur_off + 1 }}
+                      {% elif err < -1 and cur_off > 0 %}
+                        {{ cur_off - 1 }}
+                      {% else %}
+                        {{ cur_off }}
+                      {% endif %}
+                - service: input_number.set_value
+                  target: {entity_id: "{{ last_e }}"}
+                  data: {value: "{{ room | round(1) }}"}
+                - if:
+                    - condition: template
+                      value_template: "{{ new_off | float != cur_off }}"
+                  then:
+                    - service: input_number.set_value
+                      target: {entity_id: "{{ off_e }}"}
+                      data: {value: "{{ new_off }}"}
+                    - service: logbook.log
+                      data:
+                        name: Room compensation
+                        message: >
+                          {{ repeat.item.name }}: room {{ room }}°F vs target {{ target }}°F
+                          -> head offset {{ cur_off | int }} -> {{ new_off | int }}°F
+                          (head setpoint {{ [target + new_off | float, ceiling] | min }}°F)
+                        entity_id: "{{ off_e }}"

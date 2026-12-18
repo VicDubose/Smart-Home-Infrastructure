@@ -1,0 +1,244 @@
+#############################################
+# /config/packages/den_plug_pump_xmas.yaml
+# Den Kasa plug "Den AC Pump" (switch.network_cabinet) — two jobs, one plug
+#
+# Entity: switch.network_cabinet (the device is named "Den AC Pump" in HA;
+# the entity ID keeps its old name on purpose — HA makes that rename awkward).
+#
+# PART 1 — Condensate pump (Jan 2 – Oct 31)
+#   Same rules as hvac_bed1_pump_heat_lockout.yaml, for the Den head
+#   (climate.air_conditioner_4):
+#   - cool / dry / heat_cool / auto          -> pump ON
+#   - heat for 5 continuous minutes           -> pump OFF
+#   - off for 10 continuous minutes (drain)   -> pump OFF
+#   - fan_only / unknown / unavailable        -> leave as is
+#   - minute reconciliation for restarts / missed triggers
+#
+# PART 2 — Outdoor Christmas decorations (Nov 1 – Jan 1)
+#   The plug powers the lights instead of the pump (you swap what is
+#   plugged in). On from 30 min before sunset, never before 15:00,
+#   off at 22:00, and never more than 6 hours. Never on during STRICT.
+#   Under Rate RTA every non-peak hour is billed at the same price, and
+#   winter peak is 05:00-09:00, so 3-10 pm is already off-peak.
+#
+# Notifications: HA notification when the season starts (swap to lights)
+# and when the plug switches BACK to its primary job (pump) on Jan 2.
+#
+# Safety: in Christmas season the pump is unplugged, so if the Den AC
+# runs in a cooling mode for 5 min you get an urgent notice.
+#############################################
+
+input_boolean:
+  den_xmas_lights_enabled:
+    name: "Den Plug - Christmas Lights Enabled"
+    icon: mdi:string-lights
+
+input_number:
+  den_xmas_max_hours:
+    name: "Christmas Lights Max Hours"
+    min: 1
+    max: 8
+    step: 0.5
+    unit_of_measurement: "h"
+    initial: 6
+    mode: box
+
+template:
+  - binary_sensor:
+      # Nov 1 through Jan 1 inclusive
+      - name: "Den Plug Christmas Season"
+        unique_id: den_plug_christmas_season
+        default_entity_id: binary_sensor.den_plug_christmas_season
+        icon: mdi:pine-tree
+        state: >
+          {% set n = now() %}
+          {{ n.month in [11, 12] or (n.month == 1 and n.day == 1) }}
+
+      - name: "Den Christmas Lights Should Be On"
+        unique_id: den_xmas_lights_should_be_on
+        default_entity_id: binary_sensor.den_xmas_lights_should_be_on
+        icon: mdi:string-lights
+        state: >
+          {% set n = now() %}
+          {% set ss = state_attr('sun.sun', 'next_setting') | as_datetime(none) %}
+          {% set sunset = today_at((ss | as_local).strftime('%H:%M')) if ss else today_at('16:45') %}
+          {% set start = [sunset - timedelta(minutes=30), today_at('15:00')] | max %}
+          {% set hours = states('input_number.den_xmas_max_hours') | float(6) %}
+          {% set end = [start + timedelta(hours=hours), today_at('22:00')] | min %}
+          {{ is_state('binary_sensor.den_plug_christmas_season', 'on')
+             and is_state('input_boolean.den_xmas_lights_enabled', 'on')
+             and not is_state('sensor.ap_current_power_mode', 'STRICT')
+             and start <= n < end }}
+        attributes:
+          window: >
+            {% set ss = state_attr('sun.sun', 'next_setting') | as_datetime(none) %}
+            {% set sunset = today_at((ss | as_local).strftime('%H:%M')) if ss else today_at('16:45') %}
+            {% set start = [sunset - timedelta(minutes=30), today_at('15:00')] | max %}
+            {% set end = [start + timedelta(hours=states('input_number.den_xmas_max_hours') | float(6)), today_at('22:00')] | min %}
+            {{ start.strftime('%H:%M') }}-{{ end.strftime('%H:%M') }}
+
+automation:
+  ###########################################
+  # PART 1 — condensate pump (outside Christmas season)
+  ###########################################
+  - id: den_plug_pump_follow_unit
+    alias: "Den Plug - Part 1: Condensate Pump follows Den AC"
+    description: >-
+      Jan 2 - Oct 31: pump ON in cooling-capable modes, OFF after 5 min in
+      heat or 10 min off. Same rules as the other condensate pumps.
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id:
+          - climate.air_conditioner_4
+          - switch.network_cabinet
+        to: null
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        state: "off"
+    actions:
+      - variables:
+          unit_state: "{{ states('climate.air_conditioner_4') }}"
+          pump_state: "{{ states('switch.network_cabinet') }}"
+          held_min: >
+            {% set e = states.climate.air_conditioner_4 %}
+            {{ ((now() - e.last_changed).total_seconds() / 60) | round(1) if e is not none else 0 }}
+      - choose:
+          - alias: "Unit can produce condensate -> pump ON"
+            conditions: >
+              {{ unit_state in ['cool', 'dry', 'heat_cool', 'auto'] and pump_state == 'off' }}
+            sequence:
+              - action: switch.turn_on
+                target: { entity_id: switch.network_cabinet }
+          - alias: "Unit heating 5+ min, or off 10+ min -> pump OFF"
+            conditions: >
+              {{ pump_state == 'on'
+                 and ((unit_state == 'heat' and held_min >= 5)
+                      or (unit_state == 'off' and held_min >= 10)) }}
+            sequence:
+              - action: switch.turn_off
+                target: { entity_id: switch.network_cabinet }
+
+  ###########################################
+  # PART 2 — Christmas lights timer (Nov 1 – Jan 1)
+  ###########################################
+  - id: den_plug_xmas_lights_timer
+    alias: "Den Plug - Part 2: Christmas Lights Timer"
+    description: >-
+      Nov 1 - Jan 1: on from 30 min before sunset (not before 15:00), off at
+      22:00, max 6 h, never during STRICT.
+    mode: queued
+    max: 3
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.den_xmas_lights_should_be_on
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        state: "on"
+      # Does nothing until you turn this on (protects whatever is plugged in now)
+      - condition: state
+        entity_id: input_boolean.den_xmas_lights_enabled
+        state: "on"
+    actions:
+      - variables:
+          want: "{{ is_state('binary_sensor.den_xmas_lights_should_be_on', 'on') }}"
+      - if: "{{ is_state('switch.network_cabinet', 'on') != want }}"
+        then:
+          - action: "{{ 'switch.turn_on' if want else 'switch.turn_off' }}"
+            target: { entity_id: switch.network_cabinet }
+
+  ###########################################
+  # Season changeover reminders + safety
+  ###########################################
+  # Secondary function starts (Nov 1)
+  - id: den_plug_season_swap_reminder
+    alias: "Den Plug - Christmas Season Started (swap to lights)"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        from: "off"
+        to: "on"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: den_plug_season
+          title: "Den plug: Christmas lights season"
+          message: >
+            Christmas season started: unplug the Den condensate pump and plug in the
+            outdoor decorations, then turn on "Den Plug - Christmas Lights Enabled".
+            Lights run {{ state_attr('binary_sensor.den_xmas_lights_should_be_on', 'window') }}.
+
+  # Back to its PRIMARY function (Jan 2): notify in HA, stop the lights timer
+  - id: den_plug_back_to_pump
+    alias: "Den Plug - Back to Condensate Pump (notify)"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        from: "on"
+        to: "off"
+    actions:
+      - action: input_boolean.turn_off
+        target: { entity_id: input_boolean.den_xmas_lights_enabled }
+      - action: persistent_notification.dismiss
+        data: { notification_id: den_plug_season }
+      - action: persistent_notification.create
+        data:
+          notification_id: den_plug_primary
+          title: "Den plug is back to the condensate pump"
+          message: >
+            Christmas season is over, so the Den plug has switched back to its
+            primary function: it now follows the Den AC (on in cool / dry / auto,
+            off after 5 min heat or 10 min off). Unplug the outdoor decorations and
+            plug the condensate pump back in.
+            Den AC is {{ states('climate.air_conditioner_4') }}; plug is {{ states('switch.network_cabinet') }}.
+      # Apple Home pulse (from Layer 3 l3_00; skipped if not installed)
+      - if: "{{ states('input_boolean.ah_alert_energy_urgent') in ['on', 'off'] }}"
+        then:
+          - action: input_boolean.turn_on
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }
+          - delay: "00:00:10"
+          - action: input_boolean.turn_off
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }
+
+  - id: den_plug_xmas_cooling_warning
+    alias: "Den Plug - Cooling While Pump Unplugged (warning)"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: climate.air_conditioner_4
+        to: ["cool", "dry"]
+        for: "00:05:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        state: "on"
+    actions:
+      - action: persistent_notification.create
+        data:
+          notification_id: den_plug_pump_warning
+          title: "Den AC cooling, pump unplugged"
+          message: >
+            The Den AC has been in {{ states('climate.air_conditioner_4') }} for 5 minutes,
+            but the Den plug is set up for Christmas lights, so the condensate pump
+            isn't running. Switch the Den to heat or off, or plug the pump back in.
+      # Apple Home pulse (from Layer 3 l3_00; skipped if not installed)
+      - if: "{{ states('input_boolean.ah_alert_energy_urgent') in ['on', 'off'] }}"
+        then:
+          - action: input_boolean.turn_on
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }
+          - delay: "00:00:10"
+          - action: input_boolean.turn_off
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }

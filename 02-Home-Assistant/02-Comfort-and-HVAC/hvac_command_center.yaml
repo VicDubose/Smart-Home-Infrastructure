@@ -1,0 +1,87 @@
+# Place this file at:
+# /config/packages/hvac_command_center.yaml
+# HVAC Command Center helper package
+#
+# Your configuration.yaml already includes:
+# homeassistant:
+#   packages: !include_dir_named packages
+
+template:
+  - sensor:
+      - name: "HVAC Home Average Temperature"
+        unique_id: hvac_home_average_temperature
+        unit_of_measurement: "°F"
+        device_class: temperature
+        state_class: measurement
+        icon: mdi:home-thermometer
+        availability: >
+          {{
+            [
+              states('sensor.shelly_wave_h_t_sensor_air_temperature'),
+              states('sensor.shelly_wave_h_t_sensor_mb_air_temperature'),
+              states('sensor.shelly_wave_h_t_sensor_air_temperature_2'),
+              state_attr('climate.air_conditioner_4', 'current_temperature')
+            ]
+            | reject('in', ['unknown', 'unavailable', none, ''])
+            | list
+            | count > 0
+          }}
+        state: >
+          {% set values = [
+            states('sensor.shelly_wave_h_t_sensor_air_temperature') | float(none),
+            states('sensor.shelly_wave_h_t_sensor_mb_air_temperature') | float(none),
+            states('sensor.shelly_wave_h_t_sensor_air_temperature_2') | float(none),
+            state_attr('climate.air_conditioner_4', 'current_temperature') | float(none)
+          ] | reject('eq', none) | list %}
+          {{ (values | average) | round(1) if values | count > 0 else 0 }}
+
+      - name: "HVAC Average Target Temperature"
+        unique_id: hvac_average_target_temperature
+        unit_of_measurement: "°F"
+        device_class: temperature
+        state_class: measurement
+        icon: mdi:thermostat
+        availability: >
+          {{
+            [
+              states('sensor.lr_target_f'),
+              states('sensor.bed1_target_f'),
+              states('sensor.bed2_target_f'),
+              state_attr('climate.air_conditioner_4', 'temperature')
+            ]
+            | reject('in', ['unknown', 'unavailable', none, ''])
+            | list
+            | count > 0
+          }}
+        state: >
+          {% set values = [
+            states('sensor.lr_target_f') | float(none),
+            states('sensor.bed1_target_f') | float(none),
+            states('sensor.bed2_target_f') | float(none),
+            state_attr('climate.air_conditioner_4', 'temperature') | float(none)
+          ] | reject('eq', none) | list %}
+          {{ (values | average) | round(1) if values | count > 0 else 0 }}
+
+      # (2026-12) "HVAC Units Online" removed here: it duplicated the
+      # unique_id in hvac_runtime_24h.yaml, which now owns that sensor.
+
+      - name: "HVAC Active Recoveries"
+        unique_id: hvac_active_recoveries
+        icon: mdi:progress-clock
+        state: >
+          {{
+            [
+              is_state('input_boolean.lr_recovery_active', 'on'),
+              is_state('input_boolean.bed1_recovery_active', 'on'),
+              is_state('input_boolean.bed2_recovery_active', 'on')
+            ]
+            | select('eq', true)
+            | list
+            | count
+          }}
+        attributes:
+          total_supported: 3
+          living_room: "{{ is_state('input_boolean.lr_recovery_active', 'on') }}"
+          master_bedroom: "{{ is_state('input_boolean.bed1_recovery_active', 'on') }}"
+          bedroom_2: "{{ is_state('input_boolean.bed2_recovery_active', 'on') }}"
+          note: "Den does not use Smart Recovery"

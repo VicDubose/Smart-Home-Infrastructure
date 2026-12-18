@@ -1,0 +1,80 @@
+#############################################
+# /config/packages/hvac_bed1_pump_heat_lockout.yaml
+# Condensate pump power control — each pump follows the unit it drains
+#
+# Plug names are historical and do NOT match the rooms:
+#   switch.bed_room1_ac_pump -> drains the LIVING ROOM head   (climate.air_conditioner_2)
+#   switch.bed_room2_ac_pump -> drains the MASTER BEDROOM head (climate.air_conditioner_3)
+#   Bedroom 2 (climate.air_conditioner) has no pump.
+#
+# L1-06 (2026-12): previously BOTH pumps followed the Living Room unit, so
+# with the LR off the Master Bedroom pump was forced OFF even while the
+# Master Bedroom was cooling. Now each pump follows its own unit:
+# - Unit in cool / dry / heat_cool / auto -> pump ON
+#   (automatic modes stay powered because they can select cooling)
+# - Unit in heat for 5 continuous minutes -> pump OFF
+# - Unit off for 10 continuous minutes   -> pump OFF
+#   (drain time: the coil keeps dripping for a while after cooling stops;
+#    previously the pump was cut the instant the unit turned off)
+# - fan_only / unknown / unavailable -> leave the plug as it is
+# - Minute reconciliation recovers from reloads, restarts, missed triggers.
+# - Independent of SmartRec and occupancy; controls only these plugs.
+#############################################
+
+automation:
+  - id: hvac_bed1_pump_heat_lockout
+    alias: "HVAC Condensate Pumps - Follow their own unit"
+    description: >-
+      Each condensate pump follows the unit it drains: ON in cooling-capable
+      modes, OFF after 5 min in heat or 10 min off.
+    mode: queued
+
+    triggers:
+      - trigger: state
+        entity_id:
+          - climate.air_conditioner_2
+          - climate.air_conditioner_3
+          - switch.bed_room1_ac_pump
+          - switch.bed_room2_ac_pump
+        to: null
+        id: state_changed
+      - trigger: homeassistant
+        event: start
+        id: ha_started
+      - trigger: time_pattern
+        minutes: "/1"
+        id: reconcile
+
+    actions:
+      - repeat:
+          for_each:
+            - pump: switch.bed_room1_ac_pump
+              unit: climate.air_conditioner_2
+              room: Living Room
+            - pump: switch.bed_room2_ac_pump
+              unit: climate.air_conditioner_3
+              room: Master Bedroom
+          sequence:
+            - variables:
+                unit_state: "{{ states(repeat.item.unit) }}"
+                pump_state: "{{ states(repeat.item.pump) }}"
+                held_min: >
+                  {% set e = states[repeat.item.unit] %}
+                  {{ ((now() - e.last_changed).total_seconds() / 60) | round(1) if e is not none else 0 }}
+            - choose:
+                - alias: "Unit can produce condensate -> pump ON"
+                  conditions: >
+                    {{ unit_state in ['cool', 'dry', 'heat_cool', 'auto'] and pump_state == 'off' }}
+                  sequence:
+                    - action: switch.turn_on
+                      target:
+                        entity_id: "{{ repeat.item.pump }}"
+                - alias: "Unit heating 5+ min, or off 10+ min -> pump OFF"
+                  conditions: >
+                    {{ pump_state == 'on'
+                       and ((unit_state == 'heat' and held_min >= 5)
+                            or (unit_state == 'off' and held_min >= 10)) }}
+                  sequence:
+                    - action: switch.turn_off
+                      target:
+                        entity_id: "{{ repeat.item.pump }}"

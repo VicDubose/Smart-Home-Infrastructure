@@ -1,4 +1,3 @@
-
 #############################################
 # packages/smartrec_zone_bedrooms.yaml
 #
@@ -7,15 +6,15 @@
 #
 # Gated by: binary_sensor.house_occupied_stable
 # Also: SmartRec will NOT fight OFF (won't start if unit is off)
+# Mode authority now comes from:
+#   sensor.hvac_mode_authority_living_room
 #############################################
 
 input_boolean:
   bed2_smartrec_enabled:
     name: Bed2 SmartRec Enabled
-    initial: "on"
   bed1_smartrec_enabled:
     name: Bed1 SmartRec Enabled
-    initial: "on"
 
   bed2_recovery_active:
     name: Bed2 Recovery Active
@@ -42,14 +41,12 @@ input_number:
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.10
   bed2_rate_heat_f_per_min:
     name: Bed2 learned heat rate (°F/min)
     min: 0.02
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.15
   bed2_deltat_at_start_f:
     name: Bed2 ΔT at start (°F)
     min: 0
@@ -75,14 +72,12 @@ input_number:
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.10
   bed1_rate_heat_f_per_min:
     name: Bed1 learned heat rate (°F/min)
     min: 0.02
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.15
   bed1_deltat_at_start_f:
     name: Bed1 ΔT at start (°F)
     min: 0
@@ -134,8 +129,18 @@ template:
       - name: bed2_target_f
         unit_of_measurement: "°F"
         state: >
-          {% set day = states('input_number.bed2_target_day_f')|float(72) %}
-          {% set night = states('input_number.bed2_target_night_f')|float(66) %}
+          {# L0-25/29: emergency overrides the target at the source #}
+          {% set em = states('input_select.l0e_state') %}
+          {% if is_state('input_boolean.l0e_live','on') and em == 'cooling' %}
+            75
+          {% elif is_state('input_boolean.l0e_live','on') and em == 'heating' %}
+            80
+          {% else %}
+          {% set winter = is_state('binary_sensor.hvac_season_winter','on') %}
+          {% set day = states('input_number.smartrec_winter_day_f')|float(76) if winter
+                     else states('input_number.bed2_target_day_f')|float(72) %}
+          {% set night = states('input_number.smartrec_winter_night_f')|float(70) if winter
+                       else states('input_number.bed2_target_night_f')|float(66) %}
           {% set h = now().hour + (now().minute/60) %}
           {% if h >= 17 and h < 21 %}
             {% set p = (h - 17) / 4 %}
@@ -149,6 +154,7 @@ template:
             {{ day | round(1) }}
           {% endif %}
 
+          {% endif %}
       - name: bed2_delta_to_target_f
         unit_of_measurement: "°F"
         state: >
@@ -178,8 +184,18 @@ template:
       - name: bed1_target_f
         unit_of_measurement: "°F"
         state: >
-          {% set day = states('input_number.bed1_target_day_f')|float(72) %}
-          {% set night = states('input_number.bed1_target_night_f')|float(66) %}
+          {# L0-25/29: emergency overrides the target at the source #}
+          {% set em = states('input_select.l0e_state') %}
+          {% if is_state('input_boolean.l0e_live','on') and em == 'cooling' %}
+            75
+          {% elif is_state('input_boolean.l0e_live','on') and em == 'heating' %}
+            80
+          {% else %}
+          {% set winter = is_state('binary_sensor.hvac_season_winter','on') %}
+          {% set day = states('input_number.smartrec_winter_day_f')|float(76) if winter
+                     else states('input_number.bed1_target_day_f')|float(72) %}
+          {% set night = states('input_number.smartrec_winter_night_f')|float(70) if winter
+                       else states('input_number.bed1_target_night_f')|float(66) %}
           {% set h = now().hour + (now().minute/60) %}
           {% if h >= 17 and h < 21 %}
             {% set p = (h - 17) / 4 %}
@@ -193,6 +209,7 @@ template:
             {{ day | round(1) }}
           {% endif %}
 
+          {% endif %}
       - name: bed1_delta_to_target_f
         unit_of_measurement: "°F"
         state: >
@@ -245,11 +262,15 @@ automation:
       - condition: state
         entity_id: input_boolean.bed2_recovery_active
         state: "off"
+      - condition: template
+        value_template: "{{ states('sensor.hvac_mode_authority_living_room') in ['heat','cool'] }}"
     action:
       - service: input_boolean.turn_on
-        target: { entity_id: input_boolean.bed2_recovery_active }
+        target:
+          entity_id: input_boolean.bed2_recovery_active
       - service: input_number.set_value
-        target: { entity_id: input_number.bed2_deltat_at_start_f }
+        target:
+          entity_id: input_number.bed2_deltat_at_start_f
         data:
           value: >
             {% set raw = states('sensor.bed2_delta_to_target_f') %}
@@ -259,27 +280,15 @@ automation:
               {{ [ (raw|float)|abs, 25 ] | min | round(2) }}
             {% endif %}
       - service: input_datetime.set_datetime
-        target: { entity_id: input_datetime.bed2_start_time }
+        target:
+          entity_id: input_datetime.bed2_start_time
         data:
           datetime: "{{ now().isoformat() }}"
 
-      - choose:
-          - conditions: "{{ is_state('binary_sensor.hvac_season_summer','on') }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner, hvac_mode: cool }
-          - conditions: "{{ is_state('binary_sensor.hvac_season_winter','on') }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner, hvac_mode: heat }
-          - conditions: "{{ states('sensor.bed2_delta_to_target_f')|float(0) > 0 }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner, hvac_mode: cool }
-          - conditions: []
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner, hvac_mode: heat }
+      - service: climate.set_hvac_mode
+        data:
+          entity_id: climate.air_conditioner
+          hvac_mode: "{{ states('sensor.hvac_mode_authority_living_room') }}"
 
       - service: climate.set_temperature
         data:
@@ -296,13 +305,15 @@ automation:
              and (states('sensor.bed2_delta_to_target_f')|float(99) | abs) <= 0.1 }}
     action:
       - variables:
-          start: >
-            {% set s = states('input_datetime.bed2_start_time') %}
-            {{ as_datetime(s) if s not in ['unknown','unavailable','none',''] else now() }}
-          mins_elapsed: "{{ ((now() - start).total_seconds() / 60) | max(1) }}"
+          # minutes since recovery started. Uses the helper's own timestamp: the old
+          # version passed a datetime between variables, which HA turns into a string,
+          # so "now() - start" crashed every time and the rate never learned (2026-12-14).
+          mins_elapsed: >
+            {% set ts = state_attr('input_datetime.bed2_start_time', 'timestamp') | float(0) %}
+            {{ (((as_timestamp(now()) - ts) / 60) if ts > 1000000000 else 1) | max(1) }}
           d_start: "{{ states('input_number.bed2_deltat_at_start_f')|float(0.1) }}"
           observed_rate: "{{ (d_start / mins_elapsed) | round(3) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner','hvac_mode') }}"
+          hvac_mode: "{{ states('climate.air_conditioner') }}"
           old_cool: "{{ states('input_number.bed2_rate_cool_f_per_min')|float(0.10) }}"
           old_heat: "{{ states('input_number.bed2_rate_heat_f_per_min')|float(0.15) }}"
           alpha: 0.30
@@ -312,15 +323,20 @@ automation:
           - conditions: "{{ hvac_mode in ['cool','dry'] }}"
             sequence:
               - service: input_number.set_value
-                target: { entity_id: input_number.bed2_rate_cool_f_per_min }
-                data: { value: "{{ [ new_cool|float(0.02), 0.02 ] | max }}" }
-          - conditions: []
+                target:
+                  entity_id: input_number.bed2_rate_cool_f_per_min
+                data:
+                  value: "{{ [ new_cool|float(0.02), 0.02 ] | max }}"
+          - conditions: "{{ hvac_mode == 'heat' }}"
             sequence:
               - service: input_number.set_value
-                target: { entity_id: input_number.bed2_rate_heat_f_per_min }
-                data: { value: "{{ [ new_heat|float(0.02), 0.02 ] | max }}" }
+                target:
+                  entity_id: input_number.bed2_rate_heat_f_per_min
+                data:
+                  value: "{{ [ new_heat|float(0.02), 0.02 ] | max }}"
       - service: input_boolean.turn_off
-        target: { entity_id: input_boolean.bed2_recovery_active }
+        target:
+          entity_id: input_boolean.bed2_recovery_active
 
   # -------------------------
   # Bed1 Start (won't fight OFF)
@@ -348,11 +364,15 @@ automation:
       - condition: state
         entity_id: input_boolean.bed1_recovery_active
         state: "off"
+      - condition: template
+        value_template: "{{ states('sensor.hvac_mode_authority_living_room') in ['heat','cool'] }}"
     action:
       - service: input_boolean.turn_on
-        target: { entity_id: input_boolean.bed1_recovery_active }
+        target:
+          entity_id: input_boolean.bed1_recovery_active
       - service: input_number.set_value
-        target: { entity_id: input_number.bed1_deltat_at_start_f }
+        target:
+          entity_id: input_number.bed1_deltat_at_start_f
         data:
           value: >
             {% set raw = states('sensor.bed1_delta_to_target_f') %}
@@ -362,27 +382,15 @@ automation:
               {{ [ (raw|float)|abs, 25 ] | min | round(2) }}
             {% endif %}
       - service: input_datetime.set_datetime
-        target: { entity_id: input_datetime.bed1_start_time }
+        target:
+          entity_id: input_datetime.bed1_start_time
         data:
           datetime: "{{ now().isoformat() }}"
 
-      - choose:
-          - conditions: "{{ is_state('binary_sensor.hvac_season_summer','on') }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner_3, hvac_mode: cool }
-          - conditions: "{{ is_state('binary_sensor.hvac_season_winter','on') }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner_3, hvac_mode: heat }
-          - conditions: "{{ states('sensor.bed1_delta_to_target_f')|float(0) > 0 }}"
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner_3, hvac_mode: cool }
-          - conditions: []
-            sequence:
-              - service: climate.set_hvac_mode
-                data: { entity_id: climate.air_conditioner_3, hvac_mode: heat }
+      - service: climate.set_hvac_mode
+        data:
+          entity_id: climate.air_conditioner_3
+          hvac_mode: "{{ states('sensor.hvac_mode_authority_living_room') }}"
 
       - service: climate.set_temperature
         data:
@@ -399,13 +407,15 @@ automation:
              and (states('sensor.bed1_delta_to_target_f')|float(99) | abs) <= 0.1 }}
     action:
       - variables:
-          start: >
-            {% set s = states('input_datetime.bed1_start_time') %}
-            {{ as_datetime(s) if s not in ['unknown','unavailable','none',''] else now() }}
-          mins_elapsed: "{{ ((now() - start).total_seconds() / 60) | max(1) }}"
+          # minutes since recovery started. Uses the helper's own timestamp: the old
+          # version passed a datetime between variables, which HA turns into a string,
+          # so "now() - start" crashed every time and the rate never learned (2026-12-14).
+          mins_elapsed: >
+            {% set ts = state_attr('input_datetime.bed1_start_time', 'timestamp') | float(0) %}
+            {{ (((as_timestamp(now()) - ts) / 60) if ts > 1000000000 else 1) | max(1) }}
           d_start: "{{ states('input_number.bed1_deltat_at_start_f')|float(0.1) }}"
           observed_rate: "{{ (d_start / mins_elapsed) | round(3) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner_3','hvac_mode') }}"
+          hvac_mode: "{{ states('climate.air_conditioner_3') }}"
           old_cool: "{{ states('input_number.bed1_rate_cool_f_per_min')|float(0.10) }}"
           old_heat: "{{ states('input_number.bed1_rate_heat_f_per_min')|float(0.15) }}"
           alpha: 0.30
@@ -415,12 +425,17 @@ automation:
           - conditions: "{{ hvac_mode in ['cool','dry'] }}"
             sequence:
               - service: input_number.set_value
-                target: { entity_id: input_number.bed1_rate_cool_f_per_min }
-                data: { value: "{{ [ new_cool|float(0.02), 0.02 ] | max }}" }
-          - conditions: []
+                target:
+                  entity_id: input_number.bed1_rate_cool_f_per_min
+                data:
+                  value: "{{ [ new_cool|float(0.02), 0.02 ] | max }}"
+          - conditions: "{{ hvac_mode == 'heat' }}"
             sequence:
               - service: input_number.set_value
-                target: { entity_id: input_number.bed1_rate_heat_f_per_min }
-                data: { value: "{{ [ new_heat|float(0.02), 0.02 ] | max }}" }
+                target:
+                  entity_id: input_number.bed1_rate_heat_f_per_min
+                data:
+                  value: "{{ [ new_heat|float(0.02), 0.02 ] | max }}"
       - service: input_boolean.turn_off
-        target: { entity_id: input_boolean.bed1_recovery_active }
+        target:
+          entity_id: input_boolean.bed1_recovery_active

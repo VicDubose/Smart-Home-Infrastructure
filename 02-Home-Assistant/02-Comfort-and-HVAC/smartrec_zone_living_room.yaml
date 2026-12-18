@@ -14,12 +14,13 @@
 # - Neutral shoulder band uses CA delta with deadband
 # - Mid-cycle authority correction
 # - Scheduled hard sync checks at 06:00 / 12:00 / 16:00 / 18:00
+# - L3-05 (2026-12): authority holds a mode >= 60 min before flipping;
+#   a manual LR mode change wins and holds 180 min (both settings below)
 #############################################
 
 input_boolean:
   lr_smartrec_enabled:
     name: Living Room SmartRec Enabled
-    initial: "on"
   lr_recovery_active:
     name: Living Room Recovery Active
 
@@ -43,14 +44,26 @@ input_number:
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.10
   lr_rate_heat_f_per_min:
     name: Living Room Learned heat rate (°F/min)
     min: 0.02
     max: 1.0
     step: 0.005
     mode: box
-    initial: 0.15
+
+  # L3-05 settings (code-owned)
+  hvac_authority_dwell_min:
+    name: HVAC Authority minimum dwell (min)
+    min: 10
+    max: 240
+    step: 5
+    initial: 60
+  hvac_authority_manual_hold_min:
+    name: HVAC Authority manual hold (min)
+    min: 30
+    max: 720
+    step: 15
+    initial: 180
 
   lr_deltat_at_start_f:
     name: Living Room ΔT at start (°F)
@@ -58,7 +71,19 @@ input_number:
     max: 25
     step: 0.1
 
+input_select:
+  # L3-05: the mode every zone follows (see hvac_mode_authority_living_room)
+  hvac_authority_held_mode:
+    name: HVAC Authority held mode
+    options:
+      - heat
+      - cool
+
 input_datetime:
+  hvac_authority_manual_hold_until:
+    name: HVAC Authority manual hold until
+    has_date: true
+    has_time: true
   lr_start_time:
     name: Living Room Last start time
     has_date: true
@@ -97,8 +122,18 @@ template:
       - name: lr_target_f
         unit_of_measurement: "°F"
         state: >
-          {% set day = states('input_number.lr_target_day_f')|float(72) %}
-          {% set night = states('input_number.lr_target_night_f')|float(66) %}
+          {# L0-25/29: emergency overrides the target at the source #}
+          {% set em = states('input_select.l0e_state') %}
+          {% if is_state('input_boolean.l0e_live','on') and em == 'cooling' %}
+            75
+          {% elif is_state('input_boolean.l0e_live','on') and em == 'heating' %}
+            80
+          {% else %}
+          {% set winter = is_state('binary_sensor.hvac_season_winter','on') %}
+          {% set day = states('input_number.smartrec_winter_day_f')|float(76) if winter
+                     else states('input_number.lr_target_day_f')|float(72) %}
+          {% set night = states('input_number.smartrec_winter_night_f')|float(70) if winter
+                       else states('input_number.lr_target_night_f')|float(66) %}
           {% set h = now().hour + (now().minute/60) %}
 
           {% if h >= 17 and h < 21 %}
@@ -113,6 +148,7 @@ template:
             {{ day | round(1) }}
           {% endif %}
 
+          {% endif %}
       - name: lr_delta_to_target_f
         unit_of_measurement: "°F"
         state: >
@@ -148,8 +184,9 @@ template:
             {{ t|float }}
           {% endif %}
 
-      - name: hvac_mode_authority_living_room
-        unique_id: hvac_mode_authority_living_room
+      # Raw authority: what the rules want right now (can flip quickly)
+      - name: hvac_mode_authority_raw
+        unique_id: hvac_mode_authority_raw
         state: >
           {% set ca = states('sensor.shelly_wave_h_t_sensor_air_temperature') %}
           {% set proxy = states('sensor.lr_outside_proxy_temp_f') %}
@@ -184,7 +221,106 @@ template:
             cool
           {% endif %}
 
+      # L3-05: the authority every zone follows. Same entity as before, so all
+      # consumers are unchanged. It only moves when the raw authority has held
+      # a new mode for the dwell time, or when someone changes the LR mode by
+      # hand (manual wins, held for the manual-hold time). CA >= 84F forces
+      # cool immediately (bypasses dwell and hold).
+      - name: hvac_mode_authority_living_room
+        unique_id: hvac_mode_authority_living_room
+        state: >
+          {% set held = states('input_select.hvac_authority_held_mode') %}
+          {% set raw = states('sensor.hvac_mode_authority_raw') %}
+          {% set ca = states('sensor.shelly_wave_h_t_sensor_air_temperature') %}
+          {% set em = states('input_select.l0e_state') %}
+          {% if is_state('input_boolean.l0e_live','on') and em == 'cooling' %}
+            cool
+          {% elif is_state('input_boolean.l0e_live','on') and em == 'heating' %}
+            heat
+          {% elif is_number(ca) and ca|float >= 84 %}
+            cool
+          {% elif held in ['heat','cool'] %}
+            {{ held }}
+          {% elif raw in ['heat','cool'] %}
+            {{ raw }}
+          {% else %}
+            cool
+          {% endif %}
+
 automation:
+  ########################################################
+  # L3-05: move the held authority only after the raw authority
+  # has held a different mode for the dwell time, and never
+  # while a manual hold is active
+  ########################################################
+  - id: hvac_authority_dwell_sync
+    alias: "HVAC Authority - Follow raw mode after dwell"
+    mode: single
+    trigger:
+      - platform: time_pattern
+        minutes: "/5"
+    condition:
+      - condition: template
+        value_template: >
+          {% set raw = states('sensor.hvac_mode_authority_raw') %}
+          {% set held = states('input_select.hvac_authority_held_mode') %}
+          {% set hold_until = state_attr('input_datetime.hvac_authority_manual_hold_until','timestamp') | float(0) %}
+          {% set changed = states.sensor.hvac_mode_authority_raw.last_changed if states.sensor.hvac_mode_authority_raw is not none else now() %}
+          {{ raw in ['heat','cool'] and raw != held
+             and now().timestamp() >= hold_until
+             and (now() - changed).total_seconds() >= states('input_number.hvac_authority_dwell_min')|float(60) * 60 }}
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.hvac_authority_held_mode
+        data:
+          option: "{{ states('sensor.hvac_mode_authority_raw') }}"
+      - service: logbook.log
+        data:
+          name: "HVAC Authority"
+          message: >
+            Mode authority changed to {{ states('sensor.hvac_mode_authority_raw') }}
+            (held {{ states('input_number.hvac_authority_dwell_min')|int(60) }}+ min)
+
+  ########################################################
+  # L3-05: a manual LR mode change wins. Anything that is not an
+  # automation (app, dashboard, Apple Home, the remote) counts as manual.
+  # Changes that match the held authority are ignored, so automation
+  # updates reported late by Tuya never start a hold.
+  ########################################################
+  - id: hvac_authority_manual_override
+    alias: "HVAC Authority - Manual LR mode change wins"
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: climate.air_conditioner_2
+        to:
+          - "heat"
+          - "cool"
+    condition:
+      - condition: template
+        value_template: >
+          {{ trigger.to_state.context.parent_id is none
+             and trigger.to_state.state != states('input_select.hvac_authority_held_mode')
+             and is_state('binary_sensor.l0_emergency_active', 'off') }}
+    action:
+      - service: input_select.select_option
+        target:
+          entity_id: input_select.hvac_authority_held_mode
+        data:
+          option: "{{ trigger.to_state.state }}"
+      - service: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.hvac_authority_manual_hold_until
+        data:
+          timestamp: "{{ now().timestamp() + states('input_number.hvac_authority_manual_hold_min')|float(180) * 60 }}"
+      - service: logbook.log
+        data:
+          name: "HVAC Authority"
+          message: >
+            Manual Living Room mode change to {{ trigger.to_state.state }};
+            authority held for {{ states('input_number.hvac_authority_manual_hold_min')|int(180) }} min
+
   - id: smartrec_lr_start
     alias: "SmartRec LR - Start"
     mode: single
@@ -250,13 +386,15 @@ automation:
              and (states('sensor.lr_delta_to_target_f')|float(99) | abs) <= 0.1 }}
     action:
       - variables:
-          start: >
-            {% set s = states('input_datetime.lr_start_time') %}
-            {{ as_datetime(s) if s not in ['unknown','unavailable','none',''] else now() }}
-          mins_elapsed: "{{ ((now() - start).total_seconds() / 60) | max(1) }}"
+          # minutes since recovery started. Uses the helper's own timestamp: the old
+          # version passed a datetime between variables, which HA turns into a string,
+          # so "now() - start" crashed every time and the rate never learned (2026-12-14).
+          mins_elapsed: >
+            {% set ts = state_attr('input_datetime.lr_start_time', 'timestamp') | float(0) %}
+            {{ (((as_timestamp(now()) - ts) / 60) if ts > 1000000000 else 1) | max(1) }}
           d_start: "{{ states('input_number.lr_deltat_at_start_f')|float(0.1) }}"
           observed_rate: "{{ (d_start / mins_elapsed) | round(3) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner_2','hvac_mode') }}"
+          hvac_mode: "{{ states('climate.air_conditioner_2') }}"
           old_cool: "{{ states('input_number.lr_rate_cool_f_per_min')|float(0.10) }}"
           old_heat: "{{ states('input_number.lr_rate_heat_f_per_min')|float(0.15) }}"
           alpha: 0.30
@@ -270,7 +408,7 @@ automation:
                   entity_id: input_number.lr_rate_cool_f_per_min
                 data:
                   value: "{{ [ new_cool|float(0.02), 0.02 ] | max }}"
-          - conditions: []
+          - conditions: "{{ hvac_mode == 'heat' }}"
             sequence:
               - service: input_number.set_value
                 target:

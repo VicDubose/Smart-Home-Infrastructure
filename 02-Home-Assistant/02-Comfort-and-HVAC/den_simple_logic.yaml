@@ -1,4 +1,3 @@
-
 #############################################
 # packages/den_simple_logic.yaml
 #
@@ -8,9 +7,8 @@
 # - When TV goes OFF -> start 30m idle timer
 # - If TV turns back ON -> cancel idle timer (keep AC ON)
 #
-# + PA FIX: PA error occurs when zones conflict heating vs cooling and is the main reason Auto isnt used
-# - Den mirrors Living Room HVAC MODE (heat/cool) while Den is active
-# - If Living Room mode changes while TV is still ON, Den updates too
+# Mode: Den starts in the LR mode (or the mode authority if LR is off);
+# while on, hvac_mode_compliance_watchdog keeps it matched to LR.
 #############################################
 
 input_button:
@@ -40,9 +38,12 @@ template:
             {% set m = states('climate.air_conditioner_2') %}
           {% endif %}
 
-          {# You said you’re using Heat + Cool; keep it tight to avoid surprises #}
+          {# L3-01 (2026-12): when LR is off, follow the mode authority, not cool #}
+          {% set auth = states('sensor.hvac_mode_authority_living_room') %}
           {% if m in ['heat','cool'] %}
             {{ m }}
+          {% elif auth in ['heat','cool'] %}
+            {{ auth }}
           {% else %}
             cool
           {% endif %}
@@ -54,7 +55,7 @@ script:
     fields:
       tv_mac:
         description: "TV MAC address for WOL"
-        example: "2c:99:75:3a:f1:ee"
+        example: "80:8a:bd:62:f9:14"
     sequence:
       - condition: state
         entity_id: binary_sensor.house_occupied_stable
@@ -82,6 +83,22 @@ script:
         target:
           entity_id: timer.den_tv_idle_off
 
+      # L5-01 (2026-12): if the TV never came online, the TV-off trigger can
+      # never start the idle timer, so the AC would run indefinitely. Start
+      # the 30 min idle-off now; the TV coming online cancels it as usual.
+      - if:
+          - condition: state
+            entity_id: binary_sensor.den_tv_online
+            state: "off"
+        then:
+          - service: timer.start
+            target:
+              entity_id: timer.den_tv_idle_off
+          - service: logbook.log
+            data:
+              name: "Den AC"
+              message: "TV did not come online after WOL; AC will turn off in 30 min unless the TV comes on"
+
 automation:
   ########################################################
   # ON: Press helper button -> WOL + AC ON
@@ -97,7 +114,7 @@ automation:
     action:
       - service: script.den_wol_then_ac_on
         data:
-          tv_mac: "2c:99:75:3a:f1:ee"
+          tv_mac: "80:8a:bd:62:f9:14"  # wired port (router client list, 2026-12-10)
 
   ########################################################
   # TV ON: cancel idle timer + ensure AC is ON (mirrored mode)
@@ -124,29 +141,10 @@ automation:
         data:
           hvac_mode: "{{ states('sensor.den_desired_hvac_mode') }}"
 
-  ########################################################
-  # NEW: Living Room MODE changes while Den is active -> update Den mode
-  # (This is the missing piece that makes mirroring actually work live.)
-  ########################################################
-  - id: den_ac_mirror_living_room_mode_while_active
-    alias: "Den AC - Mirror Living Room mode while TV is ON"
-    mode: restart
-    trigger:
-      - platform: state
-        entity_id: climate.air_conditioner_2
-    condition:
-      - condition: state
-        entity_id: binary_sensor.house_occupied_stable
-        state: "on"
-      - condition: state
-        entity_id: binary_sensor.den_tv_online
-        state: "on"
-    action:
-      - service: climate.set_hvac_mode
-        target:
-          entity_id: climate.air_conditioner_4
-        data:
-          hvac_mode: "{{ states('sensor.den_desired_hvac_mode') }}"
+  # L3-03 (2026-12): the "Den AC - Mirror Living Room mode while TV is ON"
+  # automation was removed. It fired on every LR attribute change and
+  # duplicated hvac_mode_compliance_watchdog, which already syncs the Den
+  # to the LR mode whenever the Den is on.
 
   ########################################################
   # TV OFF: start 30m countdown to turn AC OFF
@@ -174,6 +172,10 @@ automation:
         event_type: timer.finished
         event_data:
           entity_id: timer.den_tv_idle_off
+    condition:
+      - condition: state
+        entity_id: binary_sensor.l0_emergency_active
+        state: "off"
     action:
       - service: climate.turn_off
         target:
@@ -189,6 +191,11 @@ automation:
       - platform: state
         entity_id: binary_sensor.house_occupied_stable
         to: "off"
+    condition:
+      # L0-25/29: an emergency decides which units run
+      - condition: state
+        entity_id: binary_sensor.l0_emergency_active
+        state: "off"
     action:
       - service: climate.turn_off
         target:

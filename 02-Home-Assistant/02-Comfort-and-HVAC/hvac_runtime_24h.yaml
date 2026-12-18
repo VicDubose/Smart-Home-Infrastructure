@@ -1,0 +1,326 @@
+###############################################################################
+# HVAC RUNTIME / RUNNING STATE PACKAGE
+#
+# File:
+# /config/packages/hvac_runtime_24h.yaml
+#
+# Purpose:
+# - Detect whether each HVAC zone is running (hvac_action when available,
+#   otherwise "unit on" — Tuya cloud does not report hvac_action)
+# - Preserve sensor.hvac_units_online for dashboard compatibility
+# - Track rolling 24-hour runtime for all four HVAC zones
+###############################################################################
+
+
+###############################################################################
+# TEMPLATE ENTITIES
+###############################################################################
+
+template:
+
+  ###########################################################################
+  # HVAC RUNNING BINARY SENSORS
+  ###########################################################################
+
+  - binary_sensor:
+
+      # ---------------------------------------------------------------------
+      # Living Room
+      # climate.air_conditioner_2
+      # ---------------------------------------------------------------------
+
+      - name: Living Room HVAC Running
+        unique_id: lr_hvac_running
+        icon: mdi:air-conditioner
+        # L6-01/L6-06 (2026-12): Tuya cloud reports no hvac_action (None), which
+        # made every runtime read 0. Use the real action when the integration
+        # provides one (e.g. after local Tuya, L1-04); otherwise count the unit
+        # as running while it is ON in an operating mode.
+        state: >
+          {% set a = state_attr('climate.air_conditioner_2', 'hvac_action') %}
+          {% if a is not none %}
+            {{ a in ['cooling', 'heating', 'drying', 'fan'] }}
+          {% else %}
+            {{ states('climate.air_conditioner_2') in ['heat', 'cool', 'dry', 'fan_only', 'heat_cool', 'auto'] }}
+          {% endif %}
+
+
+      # ---------------------------------------------------------------------
+      # Master Bedroom
+      # climate.air_conditioner_3
+      # ---------------------------------------------------------------------
+
+      - name: Master Bedroom HVAC Running
+        unique_id: bed1_hvac_running
+        icon: mdi:air-conditioner
+        # L6-01/L6-06 (2026-12): Tuya cloud reports no hvac_action (None), which
+        # made every runtime read 0. Use the real action when the integration
+        # provides one (e.g. after local Tuya, L1-04); otherwise count the unit
+        # as running while it is ON in an operating mode.
+        state: >
+          {% set a = state_attr('climate.air_conditioner_3', 'hvac_action') %}
+          {% if a is not none %}
+            {{ a in ['cooling', 'heating', 'drying', 'fan'] }}
+          {% else %}
+            {{ states('climate.air_conditioner_3') in ['heat', 'cool', 'dry', 'fan_only', 'heat_cool', 'auto'] }}
+          {% endif %}
+
+
+      # ---------------------------------------------------------------------
+      # Bedroom 2
+      # climate.air_conditioner
+      # ---------------------------------------------------------------------
+
+      - name: Bedroom 2 HVAC Running
+        unique_id: bed2_hvac_running
+        icon: mdi:air-conditioner
+        # L6-01/L6-06 (2026-12): Tuya cloud reports no hvac_action (None), which
+        # made every runtime read 0. Use the real action when the integration
+        # provides one (e.g. after local Tuya, L1-04); otherwise count the unit
+        # as running while it is ON in an operating mode.
+        state: >
+          {% set a = state_attr('climate.air_conditioner', 'hvac_action') %}
+          {% if a is not none %}
+            {{ a in ['cooling', 'heating', 'drying', 'fan'] }}
+          {% else %}
+            {{ states('climate.air_conditioner') in ['heat', 'cool', 'dry', 'fan_only', 'heat_cool', 'auto'] }}
+          {% endif %}
+
+
+      # ---------------------------------------------------------------------
+      # Den
+      # climate.air_conditioner_4
+      # ---------------------------------------------------------------------
+
+      - name: Den HVAC Running
+        unique_id: den_hvac_running
+        icon: mdi:air-conditioner
+        # L6-01/L6-06 (2026-12): Tuya cloud reports no hvac_action (None), which
+        # made every runtime read 0. Use the real action when the integration
+        # provides one (e.g. after local Tuya, L1-04); otherwise count the unit
+        # as running while it is ON in an operating mode.
+        state: >
+          {% set a = state_attr('climate.air_conditioner_4', 'hvac_action') %}
+          {% if a is not none %}
+            {{ a in ['cooling', 'heating', 'drying', 'fan'] }}
+          {% else %}
+            {{ states('climate.air_conditioner_4') in ['heat', 'cool', 'dry', 'fan_only', 'heat_cool', 'auto'] }}
+          {% endif %}
+
+
+  ###########################################################################
+  # TOTAL HVAC UNITS CURRENTLY RUNNING
+  #
+  # IMPORTANT:
+  # We intentionally retain the name "HVAC Units Online" so the existing
+  # entity_id remains:
+  #
+  # sensor.hvac_units_online
+  #
+  # The meaning is now:
+  # "Number of HVAC units actively running"
+  ###########################################################################
+
+  - sensor:
+
+      - name: HVAC Units Online
+        unique_id: hvac_units_online
+        icon: mdi:air-conditioner
+        unit_of_measurement: "units"
+
+        state: >
+          {{
+            [
+              'binary_sensor.living_room_hvac_running',
+              'binary_sensor.master_bedroom_hvac_running',
+              'binary_sensor.bedroom_2_hvac_running',
+              'binary_sensor.den_hvac_running'
+            ]
+            | map('states')
+            | select('eq', 'on')
+            | list
+            | count
+          }}
+
+        attributes:
+
+          meaning: >
+            Number of HVAC zones actively running
+
+
+          living_room_running: >
+            {{
+              is_state(
+                'binary_sensor.living_room_hvac_running',
+                'on'
+              )
+            }}
+
+          living_room_action: >
+            {{
+              state_attr(
+                'climate.air_conditioner_2',
+                'hvac_action'
+              )
+              or 'idle'
+            }}
+
+
+          master_bedroom_running: >
+            {{
+              is_state(
+                'binary_sensor.master_bedroom_hvac_running',
+                'on'
+              )
+            }}
+
+          master_bedroom_action: >
+            {{
+              state_attr(
+                'climate.air_conditioner_3',
+                'hvac_action'
+              )
+              or 'idle'
+            }}
+
+
+          bedroom_2_running: >
+            {{
+              is_state(
+                'binary_sensor.bedroom_2_hvac_running',
+                'on'
+              )
+            }}
+
+          bedroom_2_action: >
+            {{
+              state_attr(
+                'climate.air_conditioner',
+                'hvac_action'
+              )
+              or 'idle'
+            }}
+
+
+          den_running: >
+            {{
+              is_state(
+                'binary_sensor.den_hvac_running',
+                'on'
+              )
+            }}
+
+          den_action: >
+            {{
+              state_attr(
+                'climate.air_conditioner_4',
+                'hvac_action'
+              )
+              or 'idle'
+            }}
+
+
+###############################################################################
+# ROLLING 24-HOUR HVAC RUNTIME
+#
+# history_stats type "time" reports runtime in decimal hours.
+#
+# These are rolling windows:
+#
+# NOW minus 24 hours  →  NOW
+#
+# They DO NOT reset at midnight.
+###############################################################################
+
+sensor:
+
+  ###########################################################################
+  # Living Room Runtime
+  ###########################################################################
+
+  - platform: history_stats
+
+    name: LR HVAC Runtime 24h
+    unique_id: lr_hvac_runtime_24h
+
+    entity_id:
+      binary_sensor.living_room_hvac_running
+
+    state: "on"
+
+    type: time
+
+    end: >
+      {{ now() }}
+
+    duration:
+      hours: 24
+
+
+  ###########################################################################
+  # Master Bedroom Runtime
+  ###########################################################################
+
+  - platform: history_stats
+
+    name: Bed1 HVAC Runtime 24h
+    unique_id: bed1_hvac_runtime_24h
+
+    entity_id:
+      binary_sensor.master_bedroom_hvac_running
+
+    state: "on"
+
+    type: time
+
+    end: >
+      {{ now() }}
+
+    duration:
+      hours: 24
+
+
+  ###########################################################################
+  # Bedroom 2 Runtime
+  ###########################################################################
+
+  - platform: history_stats
+
+    name: Bed2 HVAC Runtime 24h
+    unique_id: bed2_hvac_runtime_24h
+
+    entity_id:
+      binary_sensor.bedroom_2_hvac_running
+
+    state: "on"
+
+    type: time
+
+    end: >
+      {{ now() }}
+
+    duration:
+      hours: 24
+
+
+  ###########################################################################
+  # Den Runtime
+  ###########################################################################
+
+  - platform: history_stats
+
+    name: Den HVAC Runtime 24h
+    unique_id: den_hvac_runtime_24h
+
+    entity_id:
+      binary_sensor.den_hvac_running
+
+    state: "on"
+
+    type: time
+
+    end: >
+      {{ now() }}
+
+    duration:
+      hours: 24

@@ -1,1 +1,61 @@
+#############################################
+# packages/smartrec_globals.yaml
+#
+# Shared helpers + time logic for ALL zones
+# Night = 17:00–05:00
+# Ramps over 4 hours at boundaries:
+# - 17:00–21:00 ramps Day -> Night
+# - 05:00–09:00 ramps Night -> Day
+#
+# Updated:
+# - Summer = Jun/Jul/Aug
+# - Winter = Nov–Mar (L2-01, 2026-12: matches the Alabama Power RTA winter)
+# - Shoulder months = Apr/May + Sep/Oct
+# - Winter target set (L2-06): all zones use the winter day/night targets
+#   below in winter; summer/shoulder use each zone's own day/night targets.
+#   These are code-owned: change them here (initial: re-applies on restart).
+#############################################
 
+input_datetime:
+  smartrec_weekday_wake_time:
+    name: SmartRec Weekday wake time (all zones)
+    has_date: false
+    has_time: true
+  smartrec_weekend_wake_time:
+    name: SmartRec Weekend wake time (all zones)
+    has_date: false
+    has_time: true
+
+input_number:
+  smartrec_winter_day_f:
+    name: SmartRec Winter Day target (all zones, °F)
+    min: 60
+    max: 80
+    step: 0.5
+    initial: 76
+  smartrec_winter_night_f:
+    name: SmartRec Winter Night target (all zones, °F)
+    min: 60
+    max: 80
+    step: 0.5
+    initial: 70
+
+template:
+  - binary_sensor:
+      - name: "SmartRec Night Window"
+        unique_id: smartrec_night_window
+        state: >
+          {% set h = now().hour %}
+          {{ (h >= 17) or (h < 5) }}
+
+      - name: "HVAC Season Summer"
+        unique_id: hvac_season_summer
+        state: >
+          {% set m = now().month %}
+          {{ m in [6,7,8] }}
+
+      - name: "HVAC Season Winter"
+        unique_id: hvac_season_winter
+        state: >
+          {% set m = now().month %}
+          {{ m in [11,12,1,2,3] }}

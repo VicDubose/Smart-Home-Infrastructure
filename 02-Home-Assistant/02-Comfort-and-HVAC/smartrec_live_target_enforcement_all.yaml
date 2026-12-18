@@ -1,4 +1,3 @@
-
 #############################################
 # packages/smartrec_live_target_enforcement_all.yaml
 #
@@ -7,6 +6,8 @@
 # - Avoid spam: only correct when off by >= 0.5°F
 # - If hvac_mode == heat_cool and device exposes low/high, set BOTH
 # - Bedrooms also require House Occupied (so we never fight Away logic)
+# - In heat, the head setpoint = zone target + room-sensor compensation
+#   (hvac_room_compensation.yaml, 0..+6, never above 80). Zone targets unchanged.
 #############################################
 
 automation:
@@ -23,6 +24,7 @@ automation:
         entity_id:
           - sensor.lr_target_f
           - climate.air_conditioner_2
+          - input_number.hvac_comp_lr_offset
     condition:
       - condition: state
         entity_id: input_boolean.lr_smartrec_enabled
@@ -34,8 +36,17 @@ automation:
           {{ states('sensor.lr_target_f') not in ['unknown','unavailable','none',''] }}
     action:
       - variables:
-          target: "{{ states('sensor.lr_target_f') | float(66) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner_2','hvac_mode') }}"
+          # hvac_room_compensation.yaml: in heat, the head gets the zone target + the
+          # room-sensor offset (0..6), capped at 80. The zone target itself is unchanged.
+          target: >
+            {% set base = states('sensor.lr_target_f') | float(66) %}
+            {% set off = states('input_number.hvac_comp_lr_offset') | float(0) %}
+            {% if states('climate.air_conditioner_2') == 'heat' and not is_state('binary_sensor.l0_emergency_active', 'on') %}
+              {{ [base + off, 80] | min }}
+            {% else %}
+              {{ base }}
+            {% endif %}
+          hvac_mode: "{{ states('climate.air_conditioner_2') }}"
           cur_temp: "{{ state_attr('climate.air_conditioner_2','temperature') }}"
           low: "{{ state_attr('climate.air_conditioner_2','target_temp_low') }}"
           high: "{{ state_attr('climate.air_conditioner_2','target_temp_high') }}"
@@ -47,7 +58,8 @@ automation:
                        or (high|float(0) - target)|abs >= 0.5 ) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner_2 }
+                target:
+                  entity_id: climate.air_conditioner_2
                 data:
                   target_temp_low: "{{ target }}"
                   target_temp_high: "{{ target }}"
@@ -56,7 +68,8 @@ automation:
                  and ((cur_temp|float(0) - target)|abs >= 0.5) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner_2 }
+                target:
+                  entity_id: climate.air_conditioner_2
                 data:
                   temperature: "{{ target }}"
 
@@ -73,6 +86,7 @@ automation:
         entity_id:
           - sensor.bed1_target_f
           - climate.air_conditioner_3
+          - input_number.hvac_comp_bed1_offset
     condition:
       - condition: state
         entity_id: binary_sensor.house_occupied_stable
@@ -87,8 +101,17 @@ automation:
           {{ states('sensor.bed1_target_f') not in ['unknown','unavailable','none',''] }}
     action:
       - variables:
-          target: "{{ states('sensor.bed1_target_f') | float(66) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner_3','hvac_mode') }}"
+          # hvac_room_compensation.yaml: in heat, the head gets the zone target + the
+          # room-sensor offset (0..6), capped at 80. The zone target itself is unchanged.
+          target: >
+            {% set base = states('sensor.bed1_target_f') | float(66) %}
+            {% set off = states('input_number.hvac_comp_bed1_offset') | float(0) %}
+            {% if states('climate.air_conditioner_3') == 'heat' and not is_state('binary_sensor.l0_emergency_active', 'on') %}
+              {{ [base + off, 80] | min }}
+            {% else %}
+              {{ base }}
+            {% endif %}
+          hvac_mode: "{{ states('climate.air_conditioner_3') }}"
           cur_temp: "{{ state_attr('climate.air_conditioner_3','temperature') }}"
           low: "{{ state_attr('climate.air_conditioner_3','target_temp_low') }}"
           high: "{{ state_attr('climate.air_conditioner_3','target_temp_high') }}"
@@ -100,7 +123,8 @@ automation:
                        or (high|float(0) - target)|abs >= 0.5 ) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner_3 }
+                target:
+                  entity_id: climate.air_conditioner_3
                 data:
                   target_temp_low: "{{ target }}"
                   target_temp_high: "{{ target }}"
@@ -109,7 +133,8 @@ automation:
                  and ((cur_temp|float(0) - target)|abs >= 0.5) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner_3 }
+                target:
+                  entity_id: climate.air_conditioner_3
                 data:
                   temperature: "{{ target }}"
 
@@ -126,6 +151,7 @@ automation:
         entity_id:
           - sensor.bed2_target_f
           - climate.air_conditioner
+          - input_number.hvac_comp_bed2_offset
     condition:
       - condition: state
         entity_id: binary_sensor.house_occupied_stable
@@ -140,8 +166,17 @@ automation:
           {{ states('sensor.bed2_target_f') not in ['unknown','unavailable','none',''] }}
     action:
       - variables:
-          target: "{{ states('sensor.bed2_target_f') | float(66) }}"
-          hvac_mode: "{{ state_attr('climate.air_conditioner','hvac_mode') }}"
+          # hvac_room_compensation.yaml: in heat, the head gets the zone target + the
+          # room-sensor offset (0..6), capped at 80. The zone target itself is unchanged.
+          target: >
+            {% set base = states('sensor.bed2_target_f') | float(66) %}
+            {% set off = states('input_number.hvac_comp_bed2_offset') | float(0) %}
+            {% if states('climate.air_conditioner') == 'heat' and not is_state('binary_sensor.l0_emergency_active', 'on') %}
+              {{ [base + off, 80] | min }}
+            {% else %}
+              {{ base }}
+            {% endif %}
+          hvac_mode: "{{ states('climate.air_conditioner') }}"
           cur_temp: "{{ state_attr('climate.air_conditioner','temperature') }}"
           low: "{{ state_attr('climate.air_conditioner','target_temp_low') }}"
           high: "{{ state_attr('climate.air_conditioner','target_temp_high') }}"
@@ -153,7 +188,8 @@ automation:
                        or (high|float(0) - target)|abs >= 0.5 ) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner }
+                target:
+                  entity_id: climate.air_conditioner
                 data:
                   target_temp_low: "{{ target }}"
                   target_temp_high: "{{ target }}"
@@ -162,6 +198,7 @@ automation:
                  and ((cur_temp|float(0) - target)|abs >= 0.5) }}
             sequence:
               - service: climate.set_temperature
-                target: { entity_id: climate.air_conditioner }
+                target:
+                  entity_id: climate.air_conditioner
                 data:
                   temperature: "{{ target }}"

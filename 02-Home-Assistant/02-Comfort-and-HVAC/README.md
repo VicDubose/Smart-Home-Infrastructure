@@ -207,7 +207,7 @@ When activity ends:
 - the zone remains on briefly in case activity resumes  
 - the unit shuts down if the room stays inactive  
 
-The den also mirrors the living room HVAC mode while active so that it remains aligned with the rest of the system.
+While active, the den follows the living room HVAC mode through the mode compliance watchdog (`hvac_mode_compliance_watchdog.yaml`), so it stays aligned with the rest of the system.
 
 ---
 
@@ -386,7 +386,7 @@ The climate system therefore remains **automation-driven**, not app-driven.
 
 - `climate.air_conditioner` → Bedroom 2  
 - `climate.air_conditioner_2` → Living Room  
-- `climate.air_conditioner_3` → Bedroom 1  
+- `climate.air_conditioner_3` → Bedroom 1 (Master Bedroom)  
 - `climate.air_conditioner_4` → Den  
 
 ---
@@ -415,18 +415,68 @@ Using independent Shelly sensors improves:
 ---
 ## What This Folder Contains
 
-This folder includes the automations and helpers that define:
+Every YAML file here is a Home Assistant **package**: it holds its own helpers, template sensors and automations, and is loaded with `packages: !include_dir_named packages`. The files are kept in sync with the live configuration (last synced December 2026).
 
-- bedroom auto-on behavior when home returns  
-- den TV-driven on/off logic  
-- HVAC master away behavior  
-- mode compliance watchdog logic  
-- shared SmartRec helpers  
-- live target enforcement  
-- bedroom adaptive recovery logic  
-- living room adaptive recovery logic  
+### Core comfort logic
 
-Together, these files implement the comfort layer of the home.
+| File | What it does |
+|---|---|
+| `smartrec_globals.yaml` | Shared SmartRec helpers: the day/night windows and the 17:00–21:00 and 05:00–09:00 ramps. |
+| `smartrec_zone_living_room.yaml` | Living Room adaptive recovery, learned heat/cool rates, the outside-temperature proxy, and the **mode authority** (with a dwell timer and a manual-override hold). |
+| `smartrec_zone_bedrooms.yaml` | Adaptive recovery for Bedroom 1 (Master) and Bedroom 2: ramped targets and learned rates. |
+| `smartrec_live_target_enforcement_all.yaml` | The single writer of head setpoints. It keeps each active unit on its target and, in heat mode, adds the room-compensation offset (capped at 80°F). |
+| `hvac_mode_compliance_watchdog.yaml` | Keeps the bedrooms and den in the same heat/cool mode as the living room. |
+| `hvac_room_compensation.yaml` | Room-sensor compensation (heat only). See below. |
+
+### Occupancy and room rules
+
+| File | What it does |
+|---|---|
+| `hvac_master_behavior.yaml` | Bedrooms off when the house goes away; SmartRec stands down when a unit is turned off by hand. |
+| `bedrooms_auto_on_when_home.yaml` | Turns the bedrooms back on at their ramped target when the house returns, in the living room's mode. |
+| `den_simple_logic.yaml` | Den runs with the TV, has an idle timer, and turns off when the house goes away. |
+| `living_room_autostart_when_cheap.yaml` | The living room may turn itself back on when power is in the CHEAP window (see 04-Energy-Optimization). |
+
+### Equipment support
+
+| File | What it does |
+|---|---|
+| `hvac_bed1_pump_heat_lockout.yaml` | Each condensate pump follows the head it drains: on while cooling or drying, off after 5 minutes of heat. |
+| `den_plug_pump_xmas.yaml` | The den's pump plug: condensate pump from January to October, Christmas lights in November and December. |
+
+### Monitoring
+
+| File | What it does |
+|---|---|
+| `hvac_runtime_24h.yaml` | "Running" sensor per zone, units online, and rolling 24-hour runtime. |
+| `hvac_runtime.yaml` | Readable "runtime today" sensors per zone and a whole-house total. |
+| `hvac_command_center.yaml` | Dashboard helpers such as the whole-house average temperature. |
+| `jarvis_hvac_intelligence.yaml` | Read-only status from the Jarvis weekly HVAC review server. |
+
+**Emergency override:** every automation that turns a unit on or off checks `binary_sensor.l0_emergency_active` first. During a freeze or heat emergency the Safety Layer decides which units run (see `01-Safety-Layer`).
+
+---
+
+## Room-Sensor Compensation (Heat)
+
+The Della heads regulate on their own sensor near the ceiling. In winter that sensor reads **5–8°F warmer than the room**, and up to about 13°F at night. The head believes it has reached target and throttles down while the room stays cold.
+
+Compensation corrects for this using the Shelly room sensors:
+
+- It checks each zone every 20 minutes.
+- It **only starts** when the room is **more than 3°F below** its target. It then raises the head setpoint by 1°F per step while the room is still more than 1°F below, and steps back down once the room is more than 1°F above.
+- It never adds more than **+6°F**, and the head setpoint never goes above **80°F**.
+- It resets to 0 when the unit is not heating, when SmartRec is disabled for the zone, or during an emergency.
+- **The comfort targets themselves never change.** Only the number sent to the head does, so the dashboards show the real target.
+- The den has no room sensor, so it is not compensated.
+
+---
+
+## Runtime Tracking
+
+The Della heads are connected through **Tuya cloud**, which does not report whether a unit is actively heating or cooling (`hvac_action`). The "running" sensors therefore use `hvac_action` when it is available and otherwise count a unit as running while it is on in an operating mode. When the units move to local Tuya, the real action is used automatically with no code change.
+
+Runtime feeds the dashboard and the weekly Jarvis HVAC review.
 
 ---
 
