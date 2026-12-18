@@ -538,3 +538,50 @@ The system is no longer in the build phase. It is focused on deployment timing, 
 - energy-aware orchestration on a real time-of-use tariff  
 - hardened infrastructure  
 - staged, reviewed deployment
+
+### Layer 3 — Energy Optimization
+
+Holiday-aware time engine, Powerwall reserve management, the Tesla charge guard
+and solar car ramp, appliance load shaving, and demand-charge monitoring.
+See [Energy Optimization](./04-Energy-Optimization/README.md) and
+[Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
+
+
+## Energy Control
+
+The house runs as a battery-governed microgrid on Alabama Power's **Rate RTA**
+with the EV Night Charging discount.
+
+| Mode | Hours | What Home Assistant does |
+|---|---|---|
+| **CHEAP** | 9 PM → 4:45 AM | EV charges; battery idles; deferred loads allowed |
+| **STRICT** | Winter weekdays 5–9 AM · Summer weekdays 1–7 PM | Battery carries the house; big loads held; home EV charging held |
+| **NORMAL** | All other hours | Solar first, battery second |
+
+RTA holidays (New Year's, Independence Day, Labor Day, Thanksgiving, Christmas;
+Sunday → Monday) have no peak.
+
+- **Powerwall:** HA manages the reserve. 100% in a storm or on a fill day, held
+  through CHEAP, 20% otherwise so the battery carries the house. It never buys
+  peak power and never exports.
+- **Tesla:** the Tesla app starts charging at 9 PM; HA guards it at home
+  (emergency below 10% always allowed). The limit is 80% daily, 60% on fill days,
+  and +10% when solar is spilling.
+- **Solar:** Powerwall fills first; from 85% the car ramps +5 A per percent,
+  stopping if it drains the battery by more than 2%.
+- **Demand:** the month's highest 15-minute demand ($1.50/kW) is tracked per window.
+
+Full detail: [Energy Optimization](./04-Energy-Optimization/README.md).
+
+
+Rules in production (Layer 3 load shaving):
+
+- Washer held only during peak; dryer and dishwasher held until halfway through
+  the NORMAL stretch before CHEAP
+- Every pause/resume is verified and retried, with an alert if it fails
+- Wet-clothes limits: washer within 3 h, dryer within 60 min
+- One big load at a time outside CHEAP; Run Now overrides one cycle
+- Grid cap on demand: car amps first, then the dryer
+- Kasa plugs confirm what is actually drawing power
+
+Full detail: [Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
