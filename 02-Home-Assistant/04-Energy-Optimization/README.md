@@ -12,7 +12,9 @@ It can never override Layer 0 (safety) or Layer 1 (dog baseline).
 
 **Priority order:** dog safety → human comfort → energy efficiency → grid cost → battery preservation
 
+![Energy Command Center dashboard](./docs/Screenshot%202026-12-17%20190544.png)
 
+![Energy Command Center dashboard](./docs/Screenshot%202026-12-17%20190611.png)
 
 ---
 
