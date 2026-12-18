@@ -453,7 +453,7 @@ Every YAML file here is a Home Assistant **package**: it holds its own helpers, 
 | `hvac_command_center.yaml` | Dashboard helpers such as the whole-house average temperature. |
 | `jarvis_hvac_intelligence.yaml` | Read-only status from the Jarvis weekly HVAC review server. |
 
-**Emergency override:** every automation that turns a unit on or off checks `binary_sensor.l0_emergency_active` first. During a freeze or heat emergency the Safety Layer decides which units run (see `01-Safety-Layer`).
+**Emergency override:** during a freeze or heat emergency (`binary_sensor.l0_emergency_active`), the Safety Layer decides which units run (see `01-Safety-Layer`). The away-off rules, den logic, live target enforcement and room compensation stand down while an emergency is active.
 
 ---
 
