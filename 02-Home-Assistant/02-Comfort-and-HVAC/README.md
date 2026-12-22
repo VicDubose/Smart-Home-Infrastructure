@@ -211,6 +211,28 @@ While active, the den follows the living room HVAC mode through the mode complia
 
 ---
 
+## Control hierarchy
+
+```mermaid
+flowchart TB
+    SAFE["Layer 0 Safety<br/>overrides everything"] --> OCC
+    OCC{"House occupied (stable)?"}
+    OCC -->|"away"| OFF["Bedrooms + den forced off<br/>living room keeps baseline"]
+    OCC -->|"home"| ZONES
+    subgraph ZONES ["Zones"]
+        LR["Living room<br/>baseline + mode authority"]
+        B1["Bedroom 1<br/>adaptive recovery"]
+        B2["Bedroom 2<br/>adaptive recovery"]
+        DEN["Den<br/>TV-activity driven"]
+    end
+    LR -->|"mode watchdog: heat / cool"| B1 & B2 & DEN
+    ZONES --> ENF["Live target enforcement<br/>corrects meaningful drift only"]
+    ENF --> TUYA["Tuya integration"] --> DELLA["Della mini-split heads"]
+    MAN["Manual OFF"] -.->|"always respected"| ZONES
+```
+
+---
+
 ## Occupancy Gating
 
 HVAC runtime is not granted by temperature alone.

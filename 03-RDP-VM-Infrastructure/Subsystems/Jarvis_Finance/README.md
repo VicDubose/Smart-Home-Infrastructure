@@ -667,7 +667,7 @@ An eventual **Decision Journal** should record accepted evidence hashes, source 
 | **Cash Flow & Debt** | Inflows, spending, reserves, debt | Monthly Money Plan; debts outside Actual labelled |
 | **Command Center** | Alerts panel, Upcoming Bills (guard-checked), Goals & Constraints | Alerts patch v1.3 live: it hides dashboard elements rather than removing them, after v1.0–1.2 emptied the page |
 
-**Deployment architecture:** `jarvis-finance-command-center.service` on SKYNET-CORE serves the dashboard on port 8792 on the local network. Home Assistant shows it as iframe views (`type: panel`). A read-only aux endpoint serves the alerts feed from a whitelist. **JARVIS never changes Home Assistant configuration;** any HA additions are handed to the owner as YAML to review and install.
+**Deployment architecture:** `jarvis-finance-command-center.service` on SKYNET-CORE serves the dashboard on the local network. Home Assistant shows it as iframe views (`type: panel`). A read-only aux endpoint serves the alerts feed from a whitelist. **JARVIS never changes Home Assistant configuration;** any HA additions are handed to the owner as YAML to review and install.
 
 > [!NOTE]
 > A sanitized dashboard screenshot can be added at `assets/finance-command-center.png` next to this README and enabled by uncommenting the image link near the top. Do not publish internal hostnames, IPs, personal balances or account identities.

@@ -15,6 +15,17 @@ This folder defines how JARVIS Finance decides whether a fact is trustworthy, cu
 - Do not promote a valid historical record into a current fact.
 - Keep private source material and credentials outside the public repository.
 
+## At a glance
+
+```mermaid
+flowchart LR
+    V["Value"] --> Q{"Source · date · unit · scope ·<br/>reconciliation state all present?"}
+    Q -->|"yes"| F["Complete financial fact"]
+    Q -->|"missing or conflicting"| U["Unknown / review-only"]
+    F --> CUR{"Still current?"}
+    CUR -->|"no"| H["Historical record<br/>not promoted to current"]
+```
+
 ## Detailed pages
 
 - [Provenance and freshness](provenance-and-freshness.md)

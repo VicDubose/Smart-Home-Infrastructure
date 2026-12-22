@@ -9,6 +9,18 @@ C transforms accepted source observations into a private, reconciled financial s
 
 C must not convert an unverified source into a verified fact or turn a private shadow stream into production publication without separate approval.
 
+## At a glance
+
+```mermaid
+flowchart LR
+    B["Accepted B observations"] --> BR["Actual bridge<br/>normalize snapshots"]
+    BR --> R["Reconcile<br/>duplicates · owned transfers · split payroll · units · coverage · conflicts"]
+    NV["Nelnet validator"] --> R
+    R --> SH["Contract shadow stream<br/>schema-validated · private"]
+    SH --> SNAP["Snapshot candidate"]
+    SNAP -.->|"separate approval required"| PROD["Production publication"]
+```
+
 ## Components documented in the handoff
 
 | Component | Responsibility | Current boundary |

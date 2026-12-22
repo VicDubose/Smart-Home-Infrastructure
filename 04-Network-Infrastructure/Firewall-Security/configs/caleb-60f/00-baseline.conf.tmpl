@@ -1,0 +1,90 @@
+# =====================================================================
+# CALEB FortiGate 60F — 00 BASELINE HARDENING
+# Same baseline as the home unit, with two differences:
+#   - automatic patch upgrades ON (no support contract on this unit)
+#   - logs reach FortiAnalyzer through the IPsec tunnel
+# PRE-REQ: create {{ADMIN_USER}} by hand WITH a password first.
+# =====================================================================
+
+config system global
+    set hostname "{{CALEB_HOSTNAME}}"
+    set timezone "{{TIMEZONE}}"
+    set admintimeout 15
+    set admin-lockout-threshold 3
+    set admin-lockout-duration 300
+    set strong-crypto enable
+    set ssl-min-proto-version TLSv1-2
+    set admin-https-redirect enable
+    set admin-maintainer disable
+    set pre-login-banner enable
+    set revision-backup-on-logout enable
+    set revision-image-auto-backup enable
+end
+
+config system auto-install
+    set auto-install-config disable
+    set auto-install-image disable
+end
+
+config system password-policy
+    set status enable
+    set minimum-length 14
+    set min-lower-case-letter 1
+    set min-upper-case-letter 1
+    set min-number 1
+    set min-non-alphanumeric 1
+    set apply-to admin-password ipsec-preshared-key
+end
+
+config system ntp
+    set ntpsync enable
+    set type fortiguard
+    set syncinterval 60
+end
+
+config system dns
+    set primary {{DNS_PRIMARY}}
+    set secondary {{DNS_SECONDARY}}
+end
+
+config vpn ssl settings
+    unset source-interface
+end
+
+# Automatic patch-level upgrades in a quiet window. Keep the major/minor
+# version matched to the home unit before syncing configs between them.
+config system fortiguard
+    set auto-firmware-upgrade enable
+    set auto-firmware-upgrade-day sunday
+    set auto-firmware-upgrade-start-hour 2
+    set auto-firmware-upgrade-end-hour 4
+end
+
+# Managed only from the home admin workstation, through the tunnel.
+config system admin
+    edit "{{ADMIN_USER}}"
+        set trusthost1 {{ADMIN_HOST_IP}} 255.255.255.255
+    next
+end
+
+config system interface
+    edit "{{CALEB_WAN_IF}}"
+        set role wan
+        set mode dhcp
+        unset allowaccess
+    next
+end
+
+# Logs leave from the LAN address so they match the tunnel selectors.
+config log fortianalyzer setting
+    set status {{FAZ_STATUS}}
+    set server "{{FAZ_IP}}"
+    set source-ip {{CALEB_LAN_GW_IP}}
+    set upload-option realtime
+end
+
+config log setting
+    set fwpolicy-implicit-log enable
+    set local-in-allow disable
+    set local-in-deny-unicast enable
+end

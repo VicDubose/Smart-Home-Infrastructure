@@ -6,6 +6,14 @@ Jarvis is not a computer and is not a single LLM.
 
 The core operating model is:
 
+```mermaid
+flowchart LR
+    A["Analyze"] --> C["Compare"] --> R["Report"] --> P["Propose"] --> V["Validate<br/>deterministic"] --> H{"Human review"}
+    H -->|"approved"| ACT["Approved action"]
+```
+
+<details><summary>Text version</summary>
+
 ```text
 ANALYZE
    ↓
@@ -22,6 +30,8 @@ HUMAN REVIEW
 APPROVED ACTION
 ```
 
+</details>
+
 Jarvis may read, analyze, compare, summarize, report, recommend, and stage proposed work. Production-changing actions remain governed by deterministic controls and explicit human approval.
 
 ## Permanent principles
@@ -36,6 +46,21 @@ Jarvis may read, analyze, compare, summarize, report, recommend, and stage propo
 8. Local intelligence handles normal operations; external frontier AI is an escalation tier, not the foundation.
 
 ## Documents
+
+```mermaid
+flowchart TB
+    V["01 Core vision"] --> H["02 Harness architecture"]
+    H --> AU["03 Authority + knowledge"]
+    H --> MR["04 Model + capability routing"]
+    H --> JS["05 Jobs, scheduling + resource governor"]
+    H --> AG["06 Agents, Chief + evidence"]
+    AG --> VA["07 Validation, approval + promotion"]
+    H --> TOP["08 SKYNET topology + node roles"]
+    TOP --> INV["09 Service + script inventory"]
+    TOP --> FS["10 Filesystem, state + storage"]
+    TOP --> EVO["11 AI compute evolution"]
+```
+
 
 - `01-Core-Vision.md`
 - `02-Harness-Architecture.md`

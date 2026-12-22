@@ -1,0 +1,102 @@
+# =====================================================================
+# HOME FortiGate 60F — 40 SITE-TO-SITE IPSEC HUB (Caleb spoke)
+# IKEv2 dial-up hub: Caleb's public address may change, so the home unit
+# accepts the peer by its ID instead of by IP. Caleb dials the home DDNS
+# name (see caleb-60f/40-ipsec-spoke).
+#
+# Stage 2 (home FortiGate behind the ASUS): forward IKE and NAT-T from the
+# ASUS to the FortiGate WAN and point HOME_WAN_FQDN at the ASUS DDNS name.
+# Stage 3 (FortiGate at the edge): point HOME_WAN_FQDN at FortiGate DDNS.
+# =====================================================================
+
+config vpn ipsec phase1-interface
+    edit "to-caleb"
+        set type dynamic
+        set interface "{{HOME_WAN_IF}}"
+        set ike-version 2
+        set peertype one
+        set peerid "{{CALEB_PEER_ID}}"
+        set net-device disable
+        set add-route enable
+        set proposal aes256gcm-prfsha384 aes256-sha256
+        set dhgrp 21 20
+        set dpd on-idle
+        set psksecret {{IPSEC_PSK}}
+        set comments "Dial-up hub for Caleb edge site"
+    next
+end
+
+# Selectors limit the tunnel to home VLAN 10 <-> Caleb LAN only.
+# IoT, Guest and Cameras can never cross, even with a policy mistake.
+config vpn ipsec phase2-interface
+    edit "to-caleb-p2"
+        set phase1name "to-caleb"
+        set proposal aes256gcm
+        set pfs enable
+        set dhgrp 21 20
+        set keylifeseconds 3600
+        set src-addr-type name
+        set dst-addr-type name
+        set src-name "n-home-v10"
+        set dst-name "n-caleb-lan"
+    next
+end
+
+# --- Tunnel lands in its own zone ---------------------------------------
+config system zone
+    edit "z-caleb"
+        set interface "to-caleb"
+        set intrazone deny
+    next
+end
+
+# --- Blackhole: if the tunnel is down, Caleb-bound traffic is dropped,
+#     never leaked to the internet in clear text --------------------------
+config router static
+    edit 900
+        set dst {{CALEB_LAN_NET}}
+        set blackhole enable
+        set distance 254
+        set comment "Blackhole for Caleb LAN when tunnel is down"
+    next
+end
+
+# --- Tunnel policies -----------------------------------------------------
+config firewall policy
+    edit 1100
+        set name "caleb-server-to-core"
+        set srcintf "z-caleb"
+        set dstintf "v10-base"
+        set srcaddr "h-caleb-server"
+        set dstaddr "h-skynet-core"
+        set action accept
+        set schedule "always"
+        set service "sg-caleb-to-core"
+        set logtraffic all
+        set comments "Named services only; SKYNET-CORE host firewall checks again"
+    next
+    edit 1110
+        set name "caleb-fg-logs-to-faz"
+        set status {{FAZ_STATUS}}
+        set srcintf "z-caleb"
+        set dstintf "v10-base"
+        set srcaddr "h-caleb-fg"
+        set dstaddr "h-faz"
+        set action accept
+        set schedule "always"
+        set service "svc-faz-logs"
+        set logtraffic all
+    next
+    edit 1120
+        set name "admin-to-caleb"
+        set srcintf "v10-base"
+        set dstintf "z-caleb"
+        set srcaddr "h-admin"
+        set dstaddr "g-caleb-mgmt-targets"
+        set action accept
+        set schedule "always"
+        set service "SSH" "HTTPS" "PING"
+        set logtraffic all
+        set comments "Remote management of Caleb's FortiGate and server"
+    next
+end

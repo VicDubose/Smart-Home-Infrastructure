@@ -15,6 +15,18 @@ This folder distinguishes what has been implemented, what has passed a scoped te
 - **Deferred:** intentionally not required for the current closeout.
 - **Open / not verified:** required evidence has not been supplied.
 
+## Status ladder
+
+```mermaid
+stateDiagram-v2
+    [*] --> Open: required evidence missing
+    Open --> Staged: artifacts exist
+    Staged --> Accepted: passes scoped criteria
+    Accepted --> Production: freshness, scope, reconciliation,<br/>policy, failure recovery, dated receipt
+    Staged --> Shadow: private candidate only
+    Open --> Deferred: not needed for this closeout
+```
+
 ## Detailed pages
 
 - [Acceptance matrix](acceptance-matrix.md)

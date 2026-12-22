@@ -1,0 +1,154 @@
+# =====================================================================
+# HOME FortiGate 60F — 10 LACP AGGREGATE + VLAN SUBINTERFACES + DHCP
+# Router on a stick: one 802.3ad trunk to the core switch, one routed
+# subinterface per VLAN. Every path between VLANs is a policy (file 30).
+#
+# PRE-CHECKS (see test plan):
+#   - "show system virtual-switch" lists the two LAG member ports under
+#     "internal"; nothing else (DHCP server, policy) references them.
+#   - The core switch side is configured as an LACP (active) aggregate
+#     carrying VLANs 10,20,30,40 tagged, no native VLAN.
+# =====================================================================
+
+# --- Free the two member ports from the built-in hardware switch -------
+config system virtual-switch
+    edit "internal"
+        config port
+            delete "{{LAG_MEMBER_1}}"
+            delete "{{LAG_MEMBER_2}}"
+        end
+    next
+end
+
+# --- LACP aggregate to the core switch --------------------------------
+config system interface
+    edit "core-lag"
+        set vdom "root"
+        set type aggregate
+        set member "{{LAG_MEMBER_1}}" "{{LAG_MEMBER_2}}"
+        set lacp-mode active
+        set lacp-speed slow
+        set algorithm L4
+        set role lan
+        set description "802.3ad trunk to core switch - VLANs 10 20 30 40"
+        unset allowaccess
+    next
+end
+
+# --- VLAN subinterfaces -----------------------------------------------
+# Management (HTTPS/SSH) answers only on VLAN 10, and only from the admin
+# host (trusthost in file 00). IoT, Guest and Cameras get ping at most.
+config system interface
+    edit "v10-base"
+        set vdom "root"
+        set interface "core-lag"
+        set vlanid 10
+        set ip {{V10_GW_IP}} {{V10_MASK}}
+        set allowaccess ping https ssh
+        set role lan
+        set device-identification enable
+        set description "VLAN 10 Base - servers, AI, NAS, user devices"
+    next
+    edit "v20-iot"
+        set vdom "root"
+        set interface "core-lag"
+        set vlanid 20
+        set ip {{V20_GW_IP}} {{V20_MASK}}
+        set allowaccess ping
+        set role lan
+        set device-identification enable
+        set description "VLAN 20 IoT - HA Green, plugs, HVAC, EV, battery"
+    next
+    edit "v30-guest"
+        set vdom "root"
+        set interface "core-lag"
+        set vlanid 30
+        set ip {{V30_GW_IP}} {{V30_MASK}}
+        unset allowaccess
+        set role lan
+        set description "VLAN 30 Guest - internet only"
+    next
+    edit "v40-cams"
+        set vdom "root"
+        set interface "core-lag"
+        set vlanid 40
+        set ip {{V40_GW_IP}} {{V40_MASK}}
+        set allowaccess ping
+        set role lan
+        set description "VLAN 40 Cameras - no internet"
+    next
+end
+
+# --- DNS service on each VLAN (FortiGate forwards to system DNS) -------
+config system dns-server
+    edit "v10-base"
+        set mode forward-only
+    next
+    edit "v20-iot"
+        set mode forward-only
+    next
+    edit "v30-guest"
+        set mode forward-only
+    next
+    edit "v40-cams"
+        set mode forward-only
+    next
+end
+
+# --- DHCP per VLAN (fixed IDs so re-applying updates in place) --------
+# Reservations for the essentials (SKYNET-CORE, HA Green, Windows VM,
+# admin laptop, Layer 0 safety plugs) are added by hand, not templated.
+config system dhcp server
+    edit 10
+        set interface "v10-base"
+        set default-gateway {{V10_GW_IP}}
+        set netmask {{V10_MASK}}
+        set dns-service local
+        set lease-time 86400
+        config ip-range
+            edit 1
+                set start-ip {{V10_DHCP_START}}
+                set end-ip {{V10_DHCP_END}}
+            next
+        end
+    next
+    edit 20
+        set interface "v20-iot"
+        set default-gateway {{V20_GW_IP}}
+        set netmask {{V20_MASK}}
+        set dns-service local
+        set lease-time 86400
+        config ip-range
+            edit 1
+                set start-ip {{V20_DHCP_START}}
+                set end-ip {{V20_DHCP_END}}
+            next
+        end
+    next
+    edit 30
+        set interface "v30-guest"
+        set default-gateway {{V30_GW_IP}}
+        set netmask {{V30_MASK}}
+        set dns-service local
+        set lease-time 14400
+        config ip-range
+            edit 1
+                set start-ip {{V30_DHCP_START}}
+                set end-ip {{V30_DHCP_END}}
+            next
+        end
+    next
+    edit 40
+        set interface "v40-cams"
+        set default-gateway {{V40_GW_IP}}
+        set netmask {{V40_MASK}}
+        set dns-service local
+        set lease-time 86400
+        config ip-range
+            edit 1
+                set start-ip {{V40_DHCP_START}}
+                set end-ip {{V40_DHCP_END}}
+            next
+        end
+    next
+end

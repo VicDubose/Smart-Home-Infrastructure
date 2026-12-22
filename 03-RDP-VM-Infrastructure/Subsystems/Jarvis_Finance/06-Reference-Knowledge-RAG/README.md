@@ -6,6 +6,18 @@
 
 The shared JARVIS retrieval layer supplies source-identified, page-cited reference material to Finance workflows. It is a knowledge service, not a financial fact collector and not a substitute for current provider statements or official terms.
 
+## At a glance
+
+```mermaid
+flowchart LR
+    Q["Finance question"] --> RET["Retrieve from indexed corpus"]
+    RET --> CIT["Keep: document · version/hash · page · passage"]
+    CIT --> VAL{"Cited page supports the claim?"}
+    VAL -->|"yes"| ANS["Use in the Finance response"]
+    VAL -->|"no"| DROP["Discard"]
+    RET -.->|"retrieved text is untrusted<br/>never treated as instructions"| CIT
+```
+
 ## Evidence-backed state
 
 The parent Finance README records:

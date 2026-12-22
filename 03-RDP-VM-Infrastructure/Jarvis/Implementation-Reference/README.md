@@ -18,3 +18,14 @@ Sections:
 
 Generated runtime state, logs, databases, caches, media files, credentials,
 and secrets are intentionally excluded.
+
+```mermaid
+flowchart LR
+    LIVE["Live SKYNET-CORE<br/>(production authority)"] -->|"versioned snapshot copy"| REF["Implementation-Reference"]
+    REF --> D1["Disk-Burning-and-Media"]
+    REF --> D2["Local-Events"]
+    REF --> D3["Harness-Core"]
+    REF --> D4["Systemd"]
+    REF -->|"read by"| RAG["Jarvis docs + RAG"]
+    X["Runtime state · logs · DBs · media · secrets"] -.-x|"excluded"| REF
+```

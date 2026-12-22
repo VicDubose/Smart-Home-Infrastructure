@@ -186,7 +186,7 @@ The system manages a live residential automation environment including:
 - Multi-zone HVAC automation
 - Energy optimization using solar and battery storage
 - EV charging coordination
-- Security camera integration
+- A presence-armed security alarm: camera and HomeBase sirens, Apple Home urgent alerts, no disarm keypad
 - Appliance scheduling based on energy pricing
 - Network infrastructure supporting automation servers, IoT devices, and an isolated network lab
 - A self-hosted server (SKYNET) running Docker services, virtual machines, and the JARVIS local AI platform
@@ -203,6 +203,12 @@ The system manages a live residential automation environment including:
 
 - **Network Topology & Infrastructure**  
   Spectrum (bridge) → ASUS ET12 primary → 2.5 Gb/s wired AiMesh backhaul → Cisco Catalyst 2960-C, with VLAN 10 (home) and VLAN 50 (EVE-NG lab).
+
+- **Security & Alarm**  
+  Apple Home presence arms and disarms the Eufy alarm automatically. An intrusion sounds every camera siren and the HomeBase, and HomePod sound recognition sends urgent alerts to every household member.
+
+- **Firewall Protections & Dissimilar Firewalls**  
+  Defense in depth across vendors: FortiGate (FortiOS) segmentation and site-to-site IPsec, Linux and macOS host firewalls, and Tailscale ACLs, with version-controlled FortiGate configuration templates and a test plan.
 
 - **Energy Automation & Load Management**  
   Smart control of HVAC, EV charging, and appliances based on energy pricing and solar production.
@@ -224,6 +230,9 @@ The system manages a live residential automation environment including:
 - Energy-aware device orchestration and load shifting (CHEAP / STRICT / NORMAL time engine, tiered load shedding)
 - Dog-safety-first energy policy: safety layers always override cost
 - Presence detection system design
+- Presence-armed alarm with sirens at every camera and the HomeBase, plus two independent alert paths (Eufy and HomePod sound recognition)
+- Dissimilar firewall layers (FortiOS, Linux netfilter, macOS pf, Tailscale) with templated FortiGate configs that keep addresses and secrets out of the repo
+- Caleb remote edge site documented end to end: role, storage, media pipeline, monitoring, recovery and its three-switch port layout
 - Server bridge architecture integrating automation services
 - Apple HomeKit bridge integration with Home Assistant
 - VPN-only remote access (ASUS Instant Guard); no public port forwarding
@@ -237,6 +246,8 @@ The system manages a live residential automation environment including:
 - [Network Design](04-Network-Infrastructure/README.md)
 - [RDP / VM / JARVIS Server (SKYNET)](03-RDP-VM-Infrastructure/README.md)
 - [Energy Automation](02-Home-Assistant/04-Energy-Optimization/README.md)
+- [Security and Alarm](02-Home-Assistant/06-Security-and-Alarm/README.md)
+- [Firewall Protections](04-Network-Infrastructure/Firewall-Security/README.md)
 - [Home Energy Policy (in this README)](#-home-energy-policy-operational-spec)
 
 **SKYNET / JARVIS subsystems**

@@ -313,6 +313,8 @@ flowchart TD
 
 The dashed relationships are **potential interfaces/policy paths**, not evidence of permitted inter-VLAN routing.
 
+The planned FortiGate segmentation, host firewalls and site-to-site IPsec are documented in [Firewall Protections & Dissimilar Firewalls](./Firewall-Security/README.md).
+
 ### Security configuration photographs
 
 The original security-related image set is retained in [section 4](#4-physical-deployment-and-screenshots) so photographs remain in one organized gallery.
@@ -503,6 +505,8 @@ The following are **verification items**, not claims that tests have been passed
 |---|---|
 | [Smart Home Infrastructure — repository root](../README.md) | Overall portfolio and system overview |
 | [Network Edge Node](./Edge-Node/README.md) | Caleb remote node, VPN, cache and operational roles |
+| [Firewall Protections & Dissimilar Firewalls](./Firewall-Security/README.md) | FortiGate, host and remote-access firewall layers; FortiOS config templates and test plan |
+| [Core Rack & Network Upgrade](./Hardening_Upgrades/Readme.md) | FortiGate, VLAN, LACP and rack redesign |
 | [RDP / VM infrastructure master](../03-RDP-VM-Infrastructure/README.md) | Ubuntu, KVM, Docker and JARVIS architecture |
 | [Docker infrastructure](../03-RDP-VM-Infrastructure/Docker/README.md) | Persistent and ephemeral container services |
 | [Host system](../03-RDP-VM-Infrastructure/Host-System/README.md) | Ubuntu resource and service ownership |

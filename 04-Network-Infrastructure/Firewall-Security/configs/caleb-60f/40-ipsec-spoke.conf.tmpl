@@ -1,0 +1,85 @@
+# =====================================================================
+# CALEB FortiGate 60F — 40 SITE-TO-SITE IPSEC SPOKE
+# Dials the home hub by DDNS name and identifies itself with
+# CALEB_PEER_ID. Replaces the OpenVPN client on the edge server.
+# Apply AFTER 10 (objects) and after the home hub (home 40) is up.
+# =====================================================================
+
+config vpn ipsec phase1-interface
+    edit "to-home"
+        set type ddns
+        set interface "{{CALEB_WAN_IF}}"
+        set ike-version 2
+        set remotegw-ddns "{{HOME_WAN_FQDN}}"
+        set localid "{{CALEB_PEER_ID}}"
+        set proposal aes256gcm-prfsha384 aes256-sha256
+        set dhgrp 21 20
+        set dpd on-idle
+        set psksecret {{IPSEC_PSK}}
+        set comments "Spoke to home hub"
+    next
+end
+
+config vpn ipsec phase2-interface
+    edit "to-home-p2"
+        set phase1name "to-home"
+        set proposal aes256gcm
+        set pfs enable
+        set dhgrp 21 20
+        set keylifeseconds 3600
+        set auto-negotiate enable
+        set src-addr-type name
+        set dst-addr-type name
+        set src-name "n-caleb-lan"
+        set dst-name "n-home-v10"
+    next
+end
+
+# Management of this FortiGate arrives through the tunnel only
+# (still limited to the admin host by trusthost in file 00).
+config system interface
+    edit "to-home"
+        set allowaccess ping https ssh
+    next
+end
+
+config router static
+    edit 10
+        set dst {{HOME_V10_NET}}
+        set device "to-home"
+        set comment "Home base network via IPsec"
+    next
+    edit 900
+        set dst {{HOME_V10_NET}}
+        set blackhole enable
+        set distance 254
+        set comment "Blackhole for home network when tunnel is down"
+    next
+end
+
+config firewall policy
+    edit 2020
+        set name "edge-server-to-core"
+        set srcintf "{{CALEB_LAN_IF}}"
+        set dstintf "to-home"
+        set srcaddr "h-caleb-server"
+        set dstaddr "h-skynet-core"
+        set action accept
+        set schedule "always"
+        set service "sg-caleb-to-core"
+        set logtraffic all
+        set comments "Open WebUI, Jellyfin, ingest/sync, SSH - nothing else"
+    next
+    edit 2030
+        set name "home-admin-to-edge-server"
+        set srcintf "to-home"
+        set dstintf "{{CALEB_LAN_IF}}"
+        set srcaddr "h-admin"
+        set dstaddr "h-caleb-server"
+        set action accept
+        set schedule "always"
+        set service "SSH" "PING"
+        set logtraffic all
+        set comments "Remote support from the home admin workstation"
+    next
+end

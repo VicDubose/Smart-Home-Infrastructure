@@ -15,6 +15,18 @@ This folder documents when Finance collection is intended to run, who owns each 
 - Never install a second timer before checking the scheduler and existing units.
 - A schedule proposal or installed timer is not proof of a successful unattended run.
 
+## At a glance
+
+```mermaid
+flowchart LR
+    P["Schedule proposed"] --> CHK["Check central scheduler<br/>+ existing units"]
+    CHK --> INS["Install<br/>(default disabled)"] --> EN["Enable"]
+    EN --> RUN["Unattended run"] --> REC["Dated receipt"]
+    REC --> OK["Proof of operation"]
+    INS -.->|"not proof"| OK
+    DASH["Dashboard"] -->|"reads saved snapshot only"| SNAP[("Snapshot")]
+```
+
 ## Known source-specific status
 
 | Workload | Desired cadence | Handoff status |

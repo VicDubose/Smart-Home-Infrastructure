@@ -12,14 +12,14 @@ The design separates **catalog visibility** from **physical storage**: Caleb may
 | Linux | Linux Mint 22.3 (Zena), Ubuntu Noble base |
 | Kernel | 7.0.0-31-generic |
 | Jellyfin | Running and healthy; HTTP 200 at release validation |
-| Home Assistant | Running locally on port 8123 |
+| Home Assistant | Running locally |
 | Media SSD | `CALEB_EDGE_MEDIA`, mounted read/write at `/srv/media/External` |
 | Staging | 50 GiB loop-backed ext4 at `/srv/staging` |
 | VPN | OpenVPN tunnel to Alabama, `tun0` |
-| Jarvis/Core | Reachable across VPN at `192.168.50.51` |
+| Jarvis/Core | Reachable across VPN (SKYNET-CORE) |
 | Edge pull | `caleb-edge-pull.service`, production reverse-sync worker |
 | Local Events | Dashboard + Sunday/Wednesday maintenance schedule |
-| Node API | Rust/Axum telemetry service on port 8787 |
+| Node API | Rust/Axum telemetry service |
 | Remote access | SSH + XRDP |
 
 
@@ -48,6 +48,29 @@ A separate **APC UPS protects the small network rack**, keeping the router, swit
 For longer outages, a generator becomes the endurance tier by powering or recharging the laptop and APC-backed network equipment. The intended progression is **grid power -> battery-backed operation -> generator-supported operation**. This gives the household a continuing avenue for local networking, Home Assistant monitoring, weather and emergency information, cameras, media, and infrastructure status even when normal utility service is unavailable.
 
 The goal is not unlimited runtime. It is to preserve a usable source of **power, communications, and information** for substantially longer than an ordinary unprotected home network. Generator operation remains separate from the network design and should follow normal electrical and carbon-monoxide safety requirements.
+
+## Site overview: today and after the overhaul
+
+```mermaid
+flowchart LR
+    subgraph NOW ["Today"]
+        ISP1["ISP all-in-one gateway"] --> LAP1["Caleb laptop<br/>Jellyfin · HA · Local Events · Node API"]
+        LAP1 ==>|"OpenVPN client"| AL1["Alabama ASUS → Jarvis/Core"]
+    end
+    subgraph NEXT ["After the overhaul"]
+        ISP2["ISP gateway<br/>passthrough · phone stays here"] --> FG["FortiGate 60F"]
+        FG -->|"1G uplink"| SW["Cisco 2960-C"]
+        FG -->|"1G port"| LAP2["Caleb server (docked, wired)"]
+        FG -->|"1G port"| NAS["NAS · media library"]
+        FG -->|"1G port"| CK["CloudKey Gen2+"]
+        SW -->|"PoE"| CAM["3 UniFi cameras · 2 UniFi APs"]
+        SW -->|"Gi0/1"| TP["5-port gigabit switch"]
+        FG ==>|"IPsec site-to-site"| AL2["Alabama FortiGate → Jarvis/Core"]
+        PH["Caleb's phone"] -.->|"Tailscale"| LAP2
+    end
+```
+
+Plan details: [Server overhaul](./Hardening/Readme.md) · firewall and tunnel design: [Firewall Protections](../Firewall-Security/README.md).
 
 ## Documentation map
 

@@ -1,0 +1,91 @@
+# =====================================================================
+# HOME FortiGate 60F — 20 ADDRESS OBJECTS, GROUPS, CUSTOM SERVICES
+# Apply before 30 and 40: policies reference these names.
+# =====================================================================
+
+config firewall address
+    edit "h-skynet-core"
+        set subnet {{SKYNET_CORE_IP}} 255.255.255.255
+        set comment "SKYNET-CORE automation server (VLAN 10)"
+    next
+    edit "h-mac-studio"
+        set subnet {{MAC_STUDIO_IP}} 255.255.255.255
+        set comment "Mac Studio AI server - local AI API has no login"
+    next
+    edit "h-nas"
+        set subnet {{NAS_IP}} 255.255.255.255
+        set comment "NAS (VLAN 10)"
+    next
+    edit "h-unvr"
+        set subnet {{UNVR_IP}} 255.255.255.255
+        set comment "UniFi camera recorder (VLAN 40)"
+    next
+    edit "h-ha-green"
+        set subnet {{HA_GREEN_V20_IP}} 255.255.255.255
+        set comment "Home Assistant Green native VLAN 20 address"
+    next
+    edit "h-admin"
+        set subnet {{ADMIN_HOST_IP}} 255.255.255.255
+        set comment "Admin workstation"
+    next
+    edit "h-faz"
+        set subnet {{FAZ_IP}} 255.255.255.255
+        set comment "FortiAnalyzer VM on SKYNET-CORE"
+    next
+    edit "n-home-v10"
+        set subnet {{HOME_V10_NET}}
+        set comment "Home base network - IPsec local selector"
+    next
+    edit "n-caleb-lan"
+        set subnet {{CALEB_LAN_NET}}
+        set comment "Caleb site LAN - IPsec remote selector"
+    next
+    edit "h-caleb-server"
+        set subnet {{CALEB_SERVER_IP}} 255.255.255.255
+        set comment "Caleb edge server"
+    next
+    edit "h-caleb-fg"
+        set subnet {{CALEB_LAN_GW_IP}} 255.255.255.255
+        set comment "Caleb FortiGate LAN address - management and log source"
+    next
+end
+
+config firewall addrgrp
+    edit "g-no-iot-access"
+        set member "h-mac-studio" "h-nas"
+        set comment "VLAN 10 hosts that must never reach IoT or cameras"
+    next
+    edit "g-caleb-mgmt-targets"
+        set member "h-caleb-server" "h-caleb-fg"
+    next
+end
+
+# --- Custom services (port values live only in vars.env) ---------------
+config firewall service custom
+    edit "svc-openwebui"
+        set tcp-portrange {{SVC_OPENWEBUI_PORT}}
+        set comment "Open WebUI on SKYNET-CORE"
+    next
+    edit "svc-jellyfin"
+        set tcp-portrange {{SVC_JELLYFIN_PORT}}
+        set comment "Jellyfin on SKYNET-CORE"
+    next
+    edit "svc-ingest"
+        set tcp-portrange {{SVC_INGEST_PORT}}
+        set comment "Edge ingest / sync endpoint on SKYNET-CORE"
+    next
+    edit "svc-faz-logs"
+        set tcp-portrange {{SVC_FAZ_PORT}}
+        set comment "FortiGate log upload to FortiAnalyzer"
+    next
+end
+
+config firewall service group
+    edit "sg-caleb-to-core"
+        set member "svc-openwebui" "svc-jellyfin" "svc-ingest" "SSH"
+        set comment "Only services Caleb's edge server may use on SKYNET-CORE"
+    next
+    edit "sg-unvr-updates"
+        set member "HTTPS" "NTP"
+    next
+end

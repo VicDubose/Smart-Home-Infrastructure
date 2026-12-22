@@ -6,14 +6,14 @@
 | Linux | Linux Mint 22.3 (Zena), Ubuntu Noble base |
 | Kernel | 7.0.0-31-generic |
 | Jellyfin | Running and healthy; HTTP 200 at release validation |
-| Home Assistant | Running locally on port 8123 |
+| Home Assistant | Running locally |
 | Media SSD | `CALEB_EDGE_MEDIA`, mounted read/write at `/srv/media/External` |
 | Staging | 50 GiB loop-backed ext4 at `/srv/staging` |
 | VPN | OpenVPN tunnel to Alabama, `tun0` |
-| Jarvis/Core | Reachable across VPN at `192.168.50.51` |
+| Jarvis/Core | Reachable across VPN (SKYNET-CORE) |
 | Edge pull | `caleb-edge-pull.service`, production reverse-sync worker |
 | Local Events | Dashboard + Sunday/Wednesday maintenance schedule |
-| Node API | Rust/Axum telemetry service on port 8787 |
+| Node API | Rust/Axum telemetry service |
 | Remote access | SSH + XRDP |
 
 

@@ -9,6 +9,24 @@ Workstream B acquires private financial evidence from linked accounts, the Actua
 
 B is an evidence collector. It does not decide how money should be allocated, publish a canonical financial state, or authorize financial actions.
 
+## At a glance
+
+```mermaid
+flowchart LR
+    subgraph SRC ["Private sources"]
+        BANK["Regions / SoFi<br/>posted deposits"]
+        ACT["Actual / Simply Budget<br/>ledger"]
+        G1["Gusto Stage 1<br/>time clock"]
+        G2["Gusto Stage 2<br/>paystub PDFs · deferred"]:::deferred
+        NEL["Nelnet<br/>student loans"]
+    end
+    SRC --> B["B · collectors<br/>what was returned · when · what scope"]
+    B --> EV[("Private evidence")]
+    EV --> C["C · consolidation"]
+    B -.-x|"never"| NO["Allocate money · publish state · authorize actions"]
+    classDef deferred stroke-dasharray: 4 3
+```
+
 ## Component map
 
 | Component | Role | Evidence-backed state |

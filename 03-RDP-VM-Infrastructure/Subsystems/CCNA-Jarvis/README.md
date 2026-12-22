@@ -56,6 +56,22 @@ do not reuse questions from my last three tests
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    PDF["Source PDF"] --> PAR["Parser"] --> FIL["Filter<br/>drop drag-and-drop · keep text-only"]
+    FIL --> CLS["Domain / topic classifier"] --> DB[("SQLite<br/>history + selection")]
+    FIL -.->|"exhibit questions as concept seeds"| GEN
+    DB --> QE["Quiz engine"]
+    QE --> BANK["BANK<br/>original items"]
+    QE --> GEN["GENERATED<br/>local model writes new text-only items"]
+    QE --> MIX["MIXED (default)"]
+    BANK & GEN & MIX --> RES["Results"]
+    RES -->|"times seen · correct · last seen"| DB
+    DB -->|"weak-topic weighting"| QE
+```
+
+<details><summary>Text version</summary>
+
 ```text
 SOURCE PDF
     ↓
@@ -73,5 +89,7 @@ BANK GENERATED MIXED
     ↓
 RESULTS + WEAK-TOPIC WEIGHTING
 ```
+
+</details>
 
 The deterministic database owns history and selection logic. AI is used for classification and generated-question creation where appropriate.

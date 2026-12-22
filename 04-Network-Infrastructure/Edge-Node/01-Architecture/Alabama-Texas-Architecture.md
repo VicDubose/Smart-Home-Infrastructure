@@ -15,7 +15,7 @@ flowchart LR
   subgraph AL[Alabama — Core]
     VPN[ASUS OpenVPN Server]
     CORE[Jarvis / Core
-192.168.50.51]
+SKYNET-CORE]
     LIB[Authoritative Media Library]
   end
 

@@ -17,7 +17,8 @@
 | --- | --- | --- |
 | Internet edge | ISP all-in-one gateway | ISP gateway in passthrough → FortiGate 60F |
 | Link to Alabama | OpenVPN client on the laptop (`tun0`) to the ASUS router | FortiGate-to-FortiGate IPsec site-to-site tunnel |
-| Laptop network | Wi-Fi / direct to ISP router | Wired through the dock to the Catalyst 3650 |
+| Laptop network | Wi-Fi / direct to ISP router | Wired through the dock to a dedicated 1G FortiGate port |
+| Site switching | ISP gateway ports | FortiGate 1G ports for the server, CloudKey and NAS; Cisco 2960-C for PoE devices; TP-Link 5-port gigabit switch for wired devices |
 | Media storage | Laptop SSD + `CALEB_EDGE_MEDIA` SSD | UGREEN DXP2800 NAS holds the library; SSDs become cache/staging |
 | Cameras | None / Eufy-era | UniFi Protect on a CloudKey Gen2+, archives to the NAS |
 | Phone | ISP handset only | ISP line → HT813 FXO → FreePBX on the laptop → HT813 FXS → cordless base |
@@ -29,11 +30,89 @@
 
 The OpenVPN client goes away. The FortiGates build the tunnel, so the laptop reaches Jarvis like any other LAN device and needs no VPN software.
 
-1. **Give the two sites non-overlapping subnets.** An IPsec tunnel cannot route between two sites using the same range. Keep Alabama's base network (VLAN 10) on `192.168.50.0/24` so Jarvis stays at `192.168.50.51` and nothing that hard-codes that address breaks. Give Caleb's site its own range, for example `192.168.60.0/24`.
+1. **Give the two sites non-overlapping subnets.** An IPsec tunnel cannot route between two sites using the same range. Keep Alabama's base network (VLAN 10) on its current range so Jarvis keeps its address and nothing that hard-codes it breaks. Give Caleb's site its own range that doesn't overlap.
 2. **Build the site-to-site tunnel** between the two FortiGates. The tunnel lands in its own firewall zone in Alabama that allows only the named services Caleb needs on SKYNET-CORE (Open WebUI, Jellyfin, the ingest/sync endpoint, SSH for support).
-3. **Wire the laptop through the dock** to the 3650 and give it a DHCP reservation. Keep Wi-Fi as a disabled fallback, not the primary link.
+3. **Wire the laptop through the dock** to its dedicated FortiGate device port and give it a DHCP reservation. Keep Wi-Fi as a disabled fallback, not the primary link.
 4. **Remove OpenVPN from the laptop** only after the tunnel is proven: disable the OpenVPN service, then revoke the old client profile on the Alabama side.
-5. **Update everything that assumed `tun0`:** `caleb-edge-pull.service`, the HA VPN sensor, and any script that checks the tunnel by interface name. Check reachability of `192.168.50.51` instead of the interface.
+5. **Update everything that assumed `tun0`:** `caleb-edge-pull.service`, the HA VPN sensor, and any script that checks the tunnel by interface name. Check reachability of SKYNET-CORE (Jarvis) instead of the interface.
+
+### Site port layout: balancing three switches
+
+The site has three switching layers, and each device goes where its traffic fits best:
+
+- **FortiGate 60F built-in switch:** five 1G ports switched in hardware. The heaviest devices plug in here.
+- **Cisco 2960-C:** two 1G ports (Gi0/1, Gi0/2) plus PoE access ports. It powers the cameras and APs.
+- **TP-Link 5-port gigabit switch (unmanaged):** Caleb's existing switch. It keeps his wired devices at 1G and has two free 1G ports.
+
+```mermaid
+flowchart TB
+    ISP["ISP gateway<br/>passthrough · phone stays here"] --> WAN["FortiGate WAN"]
+    subgraph FG ["FortiGate 60F · hardware switch · 1G"]
+        P1["internal1"]
+        P2["internal2"]
+        P3["internal3"]
+        P4["internal4"]
+        P5["internal5 · spare, shut"]
+    end
+    WAN --- FG
+    P2 --> SRV["Caleb server"]
+    P3 --> CK["CloudKey Gen2+<br/>USB-C power"]
+    P4 --> NAS["NAS · media library"]
+    P1 ==>|"1G uplink"| G2
+    subgraph SW ["Cisco 2960-C"]
+        G2["Gi0/2"]
+        G1["Gi0/1"]
+        FE["PoE access ports"]
+    end
+    FE -->|"PoE"| CAM["3 UniFi cameras"]
+    FE -->|"PoE"| AP["2 UniFi APs"]
+    FE --> HT["HT813 phone gateway"]
+    G1 ==>|"1G"| TP["TP-Link 5-port gigabit switch"]
+    TP --> EX["2 existing wired devices"]
+    TP --> FREE["2 free 1G ports<br/>non-PoE devices"]
+```
+
+**FortiGate 60F**
+
+| Port | Connects to | Why |
+| --- | --- | --- |
+| internal1 | 2960-C Gi0/2 | 1G uplink for everything behind the 2960-C |
+| internal2 | Caleb server | Jellyfin, Home Assistant and the IPsec path to Jarvis |
+| internal3 | CloudKey Gen2+ | Camera recording lands on the FortiGate's 1G fabric, not a 2960-C access port. Powered by its USB-C adapter: the 60F has no PoE |
+| internal4 | NAS | Server ↔ NAS library reads never leave the FortiGate |
+| internal5 | — | Spare 1G port, removed from the LAN and shut down until needed |
+
+**Cisco 2960-C**
+
+| Port | Connects to |
+| --- | --- |
+| Gi0/2 | Uplink to FortiGate internal1 |
+| Gi0/1 | TP-Link 5-port gigabit switch |
+| PoE access ports | 3 UniFi cameras, 2 UniFi APs |
+| Access port | Grandstream HT813 (own power adapter) |
+| Remaining PoE ports | Any new device that needs PoE |
+
+**TP-Link 5-port gigabit switch**
+
+| Ports | Connects to |
+| --- | --- |
+| 1 | Uplink from 2960-C Gi0/1 |
+| 2 | Caleb's existing wired devices |
+| 2 | Free: two additional 1G connections for devices that don't need PoE |
+
+**How the traffic balances**
+
+| Traffic | Path | Speed |
+| --- | --- | --- |
+| Server ↔ NAS (Jellyfin library) | Inside the FortiGate switch | 1G, never touches the 2960-C |
+| Cameras → CloudKey | 2960-C → Gi0/2 uplink → FortiGate | 1G uplink, light load |
+| TP-Link devices → server / internet | Gi0/1 → Gi0/2 → FortiGate | 1G end to end |
+| TP-Link devices ↔ each other | Stays on the TP-Link | 1G, no uplink used |
+| Wi-Fi clients | AP → 2960-C access port → uplink | Limited by the 2960-C access port speed |
+
+The Gi0/2 uplink is the one shared link: camera recording, Wi-Fi and the TP-Link devices all cross it. If Wi-Fi ever needs more than the access ports give, an AP can move to FortiGate internal5 with a PoE injector.
+
+The FortiGate configuration for this layout is in [Firewall Protections — configs](../../Firewall-Security/configs/).
 
 ## 2. Laptop host
 
@@ -42,7 +121,7 @@ The OpenVPN client goes away. The FortiGates build the tunnel, so the laptop rea
 | **Battery charge limit (~80%)** in the HP BIOS (Battery Health Manager, if offered) | A battery held at 100% in a warm rack swells over time. A cap keeps the built-in UPS healthy for years. |
 | **Auto power-on when AC returns**, if the BIOS offers it | After a long outage drains the battery, the server comes back without anyone pressing the button. |
 | **Lid closed = keep running** (`HandleLidSwitch=ignore` in `/etc/systemd/logind.conf`) | The laptop lives closed on a shelf. |
-| **Vents clear** of the dock and shelf lip | It sits directly under the 3650, the warmest device in the rack. |
+| **Vents clear** of the dock and shelf lip | It sits directly under the switch shelf, with little room for airflow. |
 | **Automatic security updates** (`unattended-upgrades`) | It's an always-on, remotely reachable node. |
 
 **RAM:** 24 GB (16 + 8). The mismatched sticks are fine; the shared part runs in dual-channel and the extra 8 GB in single-channel.
@@ -56,7 +135,7 @@ The OpenVPN client goes away. The FortiGates build the tunnel, so the laptop rea
 | FreePBX / Asterisk | Docker or native | Phone system (section 6) |
 | `caleb-edge-pull` | systemd | Reverse-sync worker; repoint to the tunnel path |
 | Local Events | Dashboard + Sun/Wed maintenance | No change |
-| Node API (Rust/Axum, port 8787) | systemd | No change |
+| Node API (Rust/Axum) | systemd | No change |
 | SSH + XRDP | systemd | Reachable only from the Caleb LAN and the Alabama tunnel zone |
 
 ## 4. Storage
@@ -73,15 +152,15 @@ The OpenVPN client goes away. The FortiGates build the tunnel, so the laptop rea
 | --- | --- |
 | Severe weather (Tyler/Lindale) | National Weather Service integration + an NWS alerts integration; alert on watches and warnings |
 | Cameras | UniFi Protect integration pointed at the CloudKey Gen2+ (local user, not the cloud account) |
-| Internet / tunnel health | Ping sensors to the FortiGate, a public address, and `192.168.50.51` through the tunnel |
+| Internet / tunnel health | Ping sensors to the FortiGate, a public address, and SKYNET-CORE (Jarvis) through the tunnel |
 | UPS | Plug the APC's USB into the dock, run NUT on the laptop, add HA's Network UPS Tools integration; shut down cleanly on low battery |
-| Key devices | Ping/uptime sensors for the 3650, CloudKey, HT813, NAS, Cisco AP |
+| Key devices | Ping/uptime sensors for the 2960-C, CloudKey, HT813, NAS, both APs and all three cameras |
 | Phone health | Alert if FreePBX stops responding (see the 911 note below) |
 
 ## 6. Phone system
 
 ```text
-ISP TEL → HT813 FXO → (SIP over the 3650) → FreePBX on the laptop → HT813 FXS → cordless phone base
+ISP TEL → HT813 FXO → (SIP over the 2960-C) → FreePBX on the laptop → HT813 FXS → cordless phone base
 ```
 
 1. Register the HT813's FXO port as a trunk and its FXS port as an extension in FreePBX.
@@ -103,7 +182,7 @@ Wall outlet → smart plug (HA schedule) → LiFePO4 power station → APC UPS (
 
 ## 8. Cameras
 
-- The UniFi cameras are powered by the 3650's PoE ports and recorded by the CloudKey Gen2+ on its SSD.
+- The UniFi cameras are powered by the 2960-C's PoE ports and recorded by the CloudKey Gen2+ on its SSD. The CloudKey sits on its own FortiGate port.
 - **Long-term archives on the NAS:** confirm Caleb's Protect version can archive to a network share. If not, a scheduled script on the laptop exports clips to the NAS.
 
 ## 9. Access rules
@@ -114,7 +193,7 @@ Wall outlet → smart plug (HA schedule) → LiFePO4 power station → APC UPS (
 
 ## 10. Order of work
 
-1. Racking and cabling: power strip, FortiGate, patch panel, 3650, shelves.
+1. Racking and cabling: power strip, FortiGate, patch panel, Cisco 2960-C, shelves.
 2. FortiGate: WAN behind the ISP gateway, Caleb subnet, IPsec tunnel to Alabama, tunnel zone rules.
 3. Move the laptop to wired through the dock; prove Jarvis is reachable through the tunnel.
 4. Retire OpenVPN; update `caleb-edge-pull` and HA sensors.
@@ -131,4 +210,4 @@ Wall outlet → smart plug (HA schedule) → LiFePO4 power station → APC UPS (
 - Whether the HP BIOS offers a charge limit and auto power-on
 - Caleb's site subnet and the Alabama VLAN 10 range
 - Protect version on the CloudKey and whether NAS archiving is supported
-- Which UniFi or Cisco APs and how many cameras are installed
+- The 2960-C model's PoE budget covers the five powered devices (`show power inline`)

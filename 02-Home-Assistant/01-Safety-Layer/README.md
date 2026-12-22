@@ -27,6 +27,29 @@ This layer exists to protect:
 
 ---
 
+## Safety Layer at a glance
+
+```mermaid
+flowchart TB
+    subgraph IN ["Sensors"]
+        LK["Z-Wave leak sensor<br/>inside the wet wall"]
+        TH["Shelly Wave H&T<br/>temperature sensors"]
+    end
+    subgraph L0 ["Layer 0 · always on · overrides every other layer"]
+        DOG["Dog environment safety<br/>living area fan + heater"]
+        FRZ["Laundry freeze protection<br/>water heater + exposed pipes"]
+        LEAK["Leak alert"]
+        PWR["Power recovery<br/>return to a safe state"]
+    end
+    LK --> LEAK --> AH["Apple Home<br/>real-time alert"]
+    TH --> DOG --> PLUG["Smart plugs + HVAC entities"]
+    TH --> FRZ --> PLUG
+    PWR --> PLUG
+    L0 -.->|"ignores"| IGN["Energy cost · occupancy · schedules · automation mode"]
+```
+
+---
+
 ## Physical Sensor Layer
 
 ### Leak Detection — Wet Wall Placement
@@ -161,6 +184,25 @@ No delay. No filtering.
 
 - restores system to safe operational state after outages  
 - prevents devices from returning in unsafe or undefined states  
+
+---
+
+## Freeze protection cycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Heating: below 50.5°F for 10 min
+    Heating --> Rest: 2 h on
+    Rest --> Heating: 1 h rest, still cold
+    Heating --> Idle: reached 60°F (early stop)
+    Rest --> Idle: reached 60°F
+    Heating --> Lockout: 8 h protection window used
+    Rest --> Lockout: 8 h protection window used
+    Lockout --> Idle: 10 h cooldown
+```
+
+The heater-runtime failsafe cuts power if any single run lasts too long, independent of this cycle.
 
 ---
 

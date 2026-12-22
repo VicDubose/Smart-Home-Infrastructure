@@ -1,0 +1,124 @@
+# =====================================================================
+# CALEB FortiGate 60F — 10 LAN, DHCP, OBJECTS
+# Upstream: ISP gateway in IP passthrough (phone stays on the gateway).
+# Downstream: the FortiGate's built-in "internal" hardware switch.
+#
+# Port layout (one LAN, switched in hardware at 1G):
+#   CALEB_UPLINK_PORT  -> Cisco 2960-C Gi0/2 uplink (1G)
+#   CALEB_DEV_PORT_1   -> Caleb server
+#   CALEB_DEV_PORT_2   -> CloudKey Gen2+ (USB-C powered; the 60F has no PoE)
+#   CALEB_DEV_PORT_3   -> NAS
+#   CALEB_SPARE_PORT   -> removed from the LAN and shut down
+# Server <-> NAS and camera recording stay on the FortiGate's 1G fabric.
+# The 2960-C (PoE for cameras + APs) and the TP-Link switch on its Gi0/1
+# reach this LAN through the Gi0/2 uplink.
+# First pass is a single LAN; a camera VLAN can be split out later.
+#
+# PRE-CHECK: "show system virtual-switch" lists all five ports under
+# "internal"; the spare port has nothing plugged in.
+# =====================================================================
+
+# --- Take the unused port out of the LAN and shut it ------------------
+config system virtual-switch
+    edit "{{CALEB_LAN_IF}}"
+        config port
+            delete "{{CALEB_SPARE_PORT}}"
+        end
+    next
+end
+
+config system interface
+    edit "{{CALEB_SPARE_PORT}}"
+        set status down
+        set description "Unused - removed from LAN"
+    next
+end
+
+config system interface
+    edit "{{CALEB_LAN_IF}}"
+        set ip {{CALEB_LAN_GW_IP}} {{CALEB_LAN_MASK}}
+        set allowaccess ping
+        set role lan
+        set device-identification enable
+        set description "Caleb site LAN"
+    next
+end
+
+config system dns-server
+    edit "{{CALEB_LAN_IF}}"
+        set mode forward-only
+    next
+end
+
+# Pool is a small block inside the LAN; the server and infrastructure
+# use reservations or statics outside the pool.
+config system dhcp server
+    edit 10
+        set interface "{{CALEB_LAN_IF}}"
+        set default-gateway {{CALEB_LAN_GW_IP}}
+        set netmask {{CALEB_LAN_MASK}}
+        set dns-service local
+        set lease-time 86400
+        config ip-range
+            edit 1
+                set start-ip {{CALEB_DHCP_START}}
+                set end-ip {{CALEB_DHCP_END}}
+            next
+        end
+    next
+end
+
+config firewall address
+    edit "h-skynet-core"
+        set subnet {{SKYNET_CORE_IP}} 255.255.255.255
+        set comment "SKYNET-CORE at the home site"
+    next
+    edit "h-admin"
+        set subnet {{ADMIN_HOST_IP}} 255.255.255.255
+        set comment "Home admin workstation"
+    next
+    edit "h-caleb-server"
+        set subnet {{CALEB_SERVER_IP}} 255.255.255.255
+        set comment "Caleb edge server"
+    next
+    edit "n-home-v10"
+        set subnet {{HOME_V10_NET}}
+    next
+    edit "n-caleb-lan"
+        set subnet {{CALEB_LAN_NET}}
+    next
+end
+
+config firewall service custom
+    edit "svc-openwebui"
+        set tcp-portrange {{SVC_OPENWEBUI_PORT}}
+    next
+    edit "svc-jellyfin"
+        set tcp-portrange {{SVC_JELLYFIN_PORT}}
+    next
+    edit "svc-ingest"
+        set tcp-portrange {{SVC_INGEST_PORT}}
+    next
+end
+
+config firewall service group
+    edit "sg-caleb-to-core"
+        set member "svc-openwebui" "svc-jellyfin" "svc-ingest" "SSH"
+    next
+end
+
+config firewall policy
+    edit 2010
+        set name "lan-to-internet"
+        set srcintf "{{CALEB_LAN_IF}}"
+        set dstintf "{{CALEB_WAN_IF}}"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+        set logtraffic all
+        set comments "Includes Tailscale outbound for Caleb's phone access"
+    next
+end

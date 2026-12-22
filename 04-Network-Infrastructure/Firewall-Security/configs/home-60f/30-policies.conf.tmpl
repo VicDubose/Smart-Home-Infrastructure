@@ -1,0 +1,103 @@
+# =====================================================================
+# HOME FortiGate 60F — 30 FIREWALL POLICIES (access matrix)
+# Order matters: FortiOS evaluates top to bottom. New IDs are appended
+# in the order below, so denies come before broad accepts.
+# Anything not matched hits the implicit deny (logged, see file 00).
+#
+# NOT here on purpose:
+#   - IoT/Cameras/Guest -> VLAN 10: no policy = blocked. Replies to
+#     sessions VLAN 10 starts are allowed automatically (stateful).
+#   - SKYNET-CORE <-> IoT/Cameras and HA Green <-> VLAN 10: switched
+#     directly over tagged trunk legs, never routed through here.
+#   - Cameras -> internet: blocked except the recorder update rule.
+# =====================================================================
+
+config firewall policy
+    edit 1010
+        set name "deny-ai-nas-to-iot-cams"
+        set srcintf "v10-base"
+        set dstintf "v20-iot" "v40-cams"
+        set srcaddr "g-no-iot-access"
+        set dstaddr "all"
+        set action deny
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+        set comments "Mac Studio and NAS never reach IoT or cameras"
+    next
+    edit 1020
+        set name "base-to-iot"
+        set srcintf "v10-base"
+        set dstintf "v20-iot"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set logtraffic all
+        set comments "User devices control IoT; IoT may only reply"
+    next
+    edit 1030
+        set name "base-to-unvr-viewing"
+        set srcintf "v10-base"
+        set dstintf "v40-cams"
+        set srcaddr "all"
+        set dstaddr "h-unvr"
+        set action accept
+        set schedule "always"
+        set service "HTTPS"
+        set logtraffic all
+        set comments "Live viewing on the recorder only"
+    next
+    edit 1040
+        set name "base-to-internet"
+        set srcintf "v10-base"
+        set dstintf "{{HOME_WAN_IF}}"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+        set logtraffic all
+    next
+    edit 1050
+        set name "iot-to-internet"
+        set srcintf "v20-iot"
+        set dstintf "{{HOME_WAN_IF}}"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+        set logtraffic all
+        set comments "Cloud integrations. Tighten to logged services after 30 days"
+    next
+    edit 1060
+        set name "guest-to-internet"
+        set srcintf "v30-guest"
+        set dstintf "{{HOME_WAN_IF}}"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+        set logtraffic utm
+        set comments "Client isolation inside VLAN 30 is enforced on the APs/switch"
+    next
+    edit 1070
+        set name "unvr-updates"
+        set srcintf "v40-cams"
+        set dstintf "{{HOME_WAN_IF}}"
+        set srcaddr "h-unvr"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "sg-unvr-updates"
+        set nat enable
+        set logtraffic all
+        set comments "Only the recorder, only updates; cameras stay offline"
+    next
+end

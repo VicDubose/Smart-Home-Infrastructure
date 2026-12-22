@@ -12,7 +12,7 @@
 - [ ] Multiple real media files can be read from host and container.
 - [ ] Actual playback succeeds.
 - [ ] OpenVPN `tun0` active when required.
-- [ ] Route to `192.168.50.51` uses the VPN path.
+- [ ] Route to SKYNET-CORE (Jarvis) uses the VPN path.
 - [ ] Jarvis reachable.
 - [ ] Home Assistant available on 8123.
 - [ ] Caleb Node API available on 8787 and HA telemetry updates.

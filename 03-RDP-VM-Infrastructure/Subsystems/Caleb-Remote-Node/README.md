@@ -17,6 +17,17 @@ It is not the primary Jarvis server.
 
 ## Media relationship
 
+```mermaid
+flowchart TD
+    D["Caleb disc"] --> R["Local rip / stage"] --> V["Inter-site link"] --> J["Jarvis/Core"]
+    J --> C["Verify · identify · validate"] --> L["Main library"]
+    L --> Q{"Caleb has room?"}
+    Q -->|"yes"| S["Sync back to Caleb"]
+    Q -->|"no"| K["Stays on Core<br/>ingest still succeeds"]
+```
+
+<details><summary>Text version</summary>
+
 ```text
 CALEB DISC
     ↓
@@ -32,6 +43,8 @@ MAIN LIBRARY
     ↓
 OPTIONAL LATER SYNC BACK TO CALEB
 ```
+
+</details>
 
 Caleb's local storage is preferred for local playback but is not required for pipeline success.
 

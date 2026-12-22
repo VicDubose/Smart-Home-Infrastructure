@@ -152,18 +152,18 @@ flowchart TB
 
 | Running container | Image / version observed | Host-side binding | Reported state | Primary consumer |
 |---|---|---|---|---|
-| `gusto-agent` | `jarvis-gusto-agent-gusto-agent` | `127.0.0.1:6080` → `6080/tcp` | Up 6 hours **earlier**; **not listed later** | JARVIS payroll/time-clock dispatcher |
-| `jarvis-finance-actual-actual-1` | `actualbudget/actual-server:26.10.0` | `127.0.0.1:5006` → `5006/tcp` | Up 3 days (**healthy**) | Finance ledger and reconciliation adapters |
-| `watchstate` | `ghcr.io/arabcoders/watchstate` | LAN-host binding `:8081` → `8080/tcp` | Up 3 days (**healthy**) | Media watch-state integration |
-| `open-webui` | `ghcr.io/open-webui/open-webui:main` | `0.0.0.0:8080`, `[::]:8080` | Up 3 days (**healthy**) | Interactive local AI interface |
-| `jellyfin` | `jellyfin/jellyfin:latest` | `0.0.0.0:8096`, `[::]:8096` | Up 3 days (**healthy**) | Media catalog/playback and JARVIS media publication |
-| `eufy_ws` | `bropat/eufy-security-ws:latest` | `0.0.0.0:3000`, `[::]:3000` | Up 3 days | Home Assistant camera/security bridge |
+| `gusto-agent` | `jarvis-gusto-agent-gusto-agent` | Loopback only | Up 6 hours **earlier**; **not listed later** | JARVIS payroll/time-clock dispatcher |
+| `jarvis-finance-actual-actual-1` | `actualbudget/actual-server:26.10.0` | Loopback only | Up 3 days (**healthy**) | Finance ledger and reconciliation adapters |
+| `watchstate` | `ghcr.io/arabcoders/watchstate` | LAN host port, remapped from the container port | Up 3 days (**healthy**) | Media watch-state integration |
+| `open-webui` | `ghcr.io/open-webui/open-webui:main` | All interfaces (IPv4 + IPv6) | Up 3 days (**healthy**) | Interactive local AI interface |
+| `jellyfin` | `jellyfin/jellyfin:latest` | All interfaces (IPv4 + IPv6) | Up 3 days (**healthy**) | Media catalog/playback and JARVIS media publication |
+| `eufy_ws` | `bropat/eufy-security-ws:latest` | All interfaces (IPv4 + IPv6) | Up 3 days | Home Assistant camera/security bridge |
 
 **Port observations:**
 
-- `127.0.0.1` is loopback on **SKYNET-CORE**, not the remote WSL laptop. Clients on other machines generally need an explicitly permitted tunnel/proxy to reach those host-only ports.
-- `0.0.0.0` and `[::]` bind to all relevant host interfaces; access still depends on host firewall, router rules, and service authentication. **All-interface binding does not itself prove public-internet exposure or VPN-only restriction.**
-- `watchstate` uses host port **8081** even though its container-side port is **8080**. It therefore does not collide with Open WebUI's **host** port 8080.
+- Loopback-only bindings are on **SKYNET-CORE**, not the remote WSL laptop. Clients on other machines generally need an explicitly permitted tunnel/proxy to reach those host-only ports.
+- All-interface bindings listen on every host interface; access still depends on host firewall, router rules, and service authentication. **All-interface binding does not itself prove public-internet exposure or VPN-only restriction.**
+- `watchstate` and Open WebUI listen on the same port inside their containers, so `watchstate` is remapped to a different host port and the two never collide.
 - Image tags such as `latest` and `main` identify mutable release streams; the exact running digest should be captured in a private inventory if reproducibility is required.
 
 ### Not established by this snapshot

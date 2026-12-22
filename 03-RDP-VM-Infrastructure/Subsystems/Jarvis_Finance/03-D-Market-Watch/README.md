@@ -17,6 +17,23 @@ D collects public-market disclosures and reference data for Finance Master. It i
 - U.S. Treasury par-yield curve
 - FDIC national CD average/reference rates
 
+## At a glance
+
+```mermaid
+flowchart LR
+    subgraph PUB ["Public sources"]
+        M1["M1 pie targets"]
+        SEC["SEC Form 4 + 13F"]
+        ARK["ARKK holdings"]
+        FRED["FRED indexes"]
+        UST["Treasury par yields"]
+        FDIC["FDIC CD averages"]
+    end
+    PUB --> D["D · collect · normalize · qualify"]
+    D --> FM["Finance Master<br/>observations with interpretation limits"]
+    D -.-x|"no authority"| NO["Trade · change accounts · infer private holdings"]
+```
+
 ## Evidence-backed status
 
 Historical source collection and several validation packages passed. The October 29 handoff still classified unattended scheduling, dashboard freshness delivery, and final closeout as unverified. The v1.8.1 timer wrapper had local tests, but server activation and unattended execution were not established by that handoff.

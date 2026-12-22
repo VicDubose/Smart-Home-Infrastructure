@@ -1,0 +1,7 @@
+# Real values and rendered configs never leave the admin workstation
+vars.env
+*.env
+!vars.example.env
+rendered/
+*.conf
+!*.conf.tmpl

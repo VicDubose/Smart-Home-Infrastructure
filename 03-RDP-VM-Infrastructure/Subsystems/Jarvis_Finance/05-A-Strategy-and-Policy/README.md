@@ -16,6 +16,16 @@ A records user-approved goals, constraints, preferences, and long-term planning 
 - Near-term project obligations
 - User-approved priorities and exceptions
 
+## At a glance
+
+```mermaid
+flowchart LR
+    A["A · user goals + constraints<br/>versioned · effective dates"] --> CMP["Compare validated alternatives"]
+    FACTS["Current qualified facts<br/>(from B / C, never from A)"] --> CMP
+    CMP --> OUT["Options for the user"]
+    CMP -.-x|"cannot"| NO["Silently change policy · execute a financial action"]
+```
+
 ## Evidence boundary
 
 A strategy preference can be authoritative for what the user wants. It cannot prove what cash is currently available or what interest rate a lender is charging. Those facts must come from current, qualified source evidence.

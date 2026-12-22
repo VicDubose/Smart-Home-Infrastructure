@@ -40,6 +40,7 @@ This system is designed as a **layered residential automation platform**, not a 
 - [Presence and Occupancy](./03-Presence-and-Occupancy/README.md)
 - [Energy Optimization](./04-Energy-Optimization/README.md)
 - [Appliance and Load Control](./05-Appliance-and-Load-Control/README.md)
+- [Security and Alarm](./06-Security-and-Alarm/README.md)
 
 ---
 
@@ -316,6 +317,8 @@ The lock is critical infrastructure, not convenience automation. Z-Wave gives re
 ### Why the lock is *not* used for presence
 
 The lock confirms **who entered and how**; it does not decide occupancy. Presence comes from Eufy and Apple Home. This keeps each device in one clear role: critical systems prioritize reliability and auditability, and automation supports awareness, not just convenience.
+
+The lock does not arm or disarm the alarm either; presence does. See [Security and Alarm](./06-Security-and-Alarm/README.md).
 
 ---
 

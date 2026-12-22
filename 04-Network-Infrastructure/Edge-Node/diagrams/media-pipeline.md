@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
   DISC[DVD/Blu-ray at Caleb] --> RAW[Raw burn/rip]
-  RAW --> STAGE[/srv/staging]
+  RAW --> STAGE["/srv/staging"]
   STAGE --> VPN[VPN handoff]
   VPN --> CORE[Jarvis/Core]
   CORE --> VERIFY[Validate / identify / name]

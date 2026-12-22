@@ -1,0 +1,96 @@
+# =====================================================================
+# HOME FortiGate 60F — 00 BASELINE HARDENING
+# FortiOS 7.4 CLI. Lines starting with # are stripped by render.py.
+# Apply with revert mode ON (see 04-Test-and-Cutover-Plan.md).
+# PRE-REQ: create {{ADMIN_USER}} by hand WITH a password first.
+#          This file only restricts it; it never sets a password.
+# =====================================================================
+
+# --- Global hardening -------------------------------------------------
+config system global
+    set hostname "{{HOME_HOSTNAME}}"
+    set timezone "{{TIMEZONE}}"
+    set admintimeout 15
+    set admin-lockout-threshold 3
+    set admin-lockout-duration 300
+    set strong-crypto enable
+    set ssl-min-proto-version TLSv1-2
+    set admin-https-redirect enable
+    # Disable the hidden "maintainer" console recovery account
+    set admin-maintainer disable
+    set pre-login-banner enable
+    # Keep a config revision every time an admin logs out
+    set revision-backup-on-logout enable
+    set revision-image-auto-backup enable
+end
+
+# --- Never auto-load config or firmware from a USB stick ---------------
+config system auto-install
+    set auto-install-config disable
+    set auto-install-image disable
+end
+
+# --- Password policy (admins and IPsec pre-shared keys) ----------------
+config system password-policy
+    set status enable
+    set minimum-length 14
+    set min-lower-case-letter 1
+    set min-upper-case-letter 1
+    set min-number 1
+    set min-non-alphanumeric 1
+    set apply-to admin-password ipsec-preshared-key
+end
+
+# --- Time and name resolution -----------------------------------------
+config system ntp
+    set ntpsync enable
+    set type fortiguard
+    set syncinterval 60
+end
+
+config system dns
+    set primary {{DNS_PRIMARY}}
+    set secondary {{DNS_SECONDARY}}
+end
+
+# --- SSL-VPN off: not bound to any interface (IPsec only) --------------
+config vpn ssl settings
+    unset source-interface
+end
+
+# --- Firmware: home unit is upgraded by hand to mature patch releases --
+config system fortiguard
+    set auto-firmware-upgrade disable
+end
+
+# --- Admin lockdown: GUI/SSH only from the admin workstation -----------
+# Console access is unaffected by trusthost, so a mistake here never
+# locks you out of the serial console.
+config system admin
+    edit "{{ADMIN_USER}}"
+        set trusthost1 {{ADMIN_HOST_IP}} 255.255.255.255
+    next
+end
+
+# --- WAN: no management of any kind on the internet-facing port --------
+config system interface
+    edit "{{HOME_WAN_IF}}"
+        set role wan
+        set mode dhcp
+        unset allowaccess
+    next
+end
+
+# --- Logging to FortiAnalyzer VM on SKYNET-CORE -----------------------
+# FAZ_STATUS = enable | disable (leave disabled until the VM exists)
+config log fortianalyzer setting
+    set status {{FAZ_STATUS}}
+    set server "{{FAZ_IP}}"
+    set upload-option realtime
+end
+
+config log setting
+    set fwpolicy-implicit-log enable
+    set local-in-allow disable
+    set local-in-deny-unicast enable
+end

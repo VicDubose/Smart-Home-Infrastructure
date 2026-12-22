@@ -469,13 +469,15 @@ Until UniFi access points arrive in the end-device phase:
 
 ## Remote site
 
-A second FortiGate 60F protects a remote site that inherits the retired gear. It is managed from the home site.
+A second FortiGate 60F protects a remote site. It is managed from the home site.
 
 | Part | Role |
 | --- | --- |
 | ISP gateway | IP passthrough mode (keeps VoIP working), Wi-Fi off |
 | FortiGate 60F | Firewall; IPsec tunnel to the home site (home is the hub) |
-| Catalyst 3650 | Site switch with VLANs |
+| FortiGate LAN ports | 1G ports for the server, CloudKey and NAS; one 1G uplink to the 2960-C |
+| Cisco 2960-C | PoE for 3 UniFi cameras and 2 UniFi APs; Gi0/2 uplink to the FortiGate; Gi0/1 to a 5-port gigabit switch |
+| 5-port gigabit switch | Caleb's existing wired devices, with two free 1G ports |
 | Linux laptop | Local server; connects to SKYNET-CORE for specific services only |
 | CloudKey Gen2+ | Local UniFi Protect recording |
 
