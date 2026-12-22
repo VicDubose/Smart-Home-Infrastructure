@@ -415,7 +415,7 @@ VPN access provides a controlled route into private services. Verify the effecti
 
 Caleb is a **remote media and support edge node**, documented as a separate site. Its role is local intake, telemetry, client playback and storage-constrained cache operation; it is **not** the primary JARVIS data or library authority. Raw/received media can flow securely to SKYNET for registration and validation, and validated copies may later synchronize back to Caleb when appropriate.
 
-See [Caleb Edge Node](./Edge-Node/README.md) and the [JARVIS Media Pipeline](../03-RDP-VM-Infrastructure/Subsystems/Media-Pipeline/README.md). The Caleb remote link is not a physical segment of the Alabama ET12 ↔ Cisco switching topology.
+See [Caleb Edge Node](./Edge-Node/README.md) and the [JARVIS Media Pipeline](../03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md). The Caleb remote link is not a physical segment of the Alabama ET12 ↔ Cisco switching topology.
 
 ---
 
@@ -513,7 +513,7 @@ The following are **verification items**, not claims that tests have been passed
 | [Virtualization](../03-RDP-VM-Infrastructure/Virtualization/README.md) | Windows workstation and EVE-NG lab |
 | [Home Assistant](../02-Home-Assistant/README.md) | Automation logic, energy, sensors and dashboards |
 | [Apple Home](../01-Apple-Home/README.md) | User-facing HomeKit control |
-| [JARVIS Media Pipeline](../03-RDP-VM-Infrastructure/Subsystems/Media-Pipeline/README.md) | Controlled media ingestion, validation and Jellyfin publication |
+| [JARVIS Media Pipeline](../03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md) | Controlled media ingestion, validation and Jellyfin publication |
 
 ---
 

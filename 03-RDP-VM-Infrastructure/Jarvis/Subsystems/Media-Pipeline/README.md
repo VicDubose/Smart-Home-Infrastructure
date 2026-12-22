@@ -4,7 +4,7 @@
 > DVD / Blu-ray / CD acquisition · Caleb remote intake · Verified staging · Priority queue · Technical validation · Advisory AI review · PASS-gated import · Retention and recovery
 
 **Documentation checkpoint:** November 4, 2026 · **Primary platform:** SKYNET-CORE / Ubuntu 24.04 LTS  
-**Repository location:** `03-RDP-VM-Infrastructure/Subsystems/Media-Pipeline/README.md`  
+**Repository location:** `03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md`  
 **Runtime codebase:** `~/rdp-scripts/Jarvis/media/` · **Library:** `/mnt/media` · **Working storage:** `/mnt/appdata`  
 **Documented state:** **Core pipeline substantially implemented; DVD drive quarantined; full unattended end-to-end acceptance pending**  
 **DVD recovery target:** **November 27, 2026**, after Thanksgiving
@@ -639,10 +639,10 @@ This page is the **Media Pipeline subsystem master README**, not a replacement f
 
 | Related documentation | Purpose |
 |---|---|
-| [`../../README.md`](../../README.md) | RDP / SKYNET-CORE infrastructure master architecture |
-| [`../../Jarvis/`](../../Jarvis/) | JARVIS platform, orchestration and shared AI harness documentation |
-| [`../Caleb-Remote-Node.md`](../Caleb-Remote-Node.md) | Caleb node ownership, maintenance windows and remote support details |
-| [`../Home-Assistant-Integration.md`](../Home-Assistant-Integration.md) | Home Assistant presentation and future media status integration |
+| [`../../../README.md`](../../../README.md) | RDP / SKYNET-CORE infrastructure master architecture |
+| [`../../README.md`](../../README.md) | JARVIS platform, orchestration and shared AI harness documentation |
+| [`../Caleb-Remote-Node/README.md`](../Caleb-Remote-Node/README.md) | Caleb node ownership, maintenance windows and remote support details |
+| [`../Home-Assistant-Integration/README.md`](../Home-Assistant-Integration/README.md) | Home Assistant presentation and future media status integration |
 | [`../Jarvis_Finance/README.md`](../Jarvis_Finance/README.md) | Example of another domain sharing central JARVIS governance |
 
 > [!TIP]

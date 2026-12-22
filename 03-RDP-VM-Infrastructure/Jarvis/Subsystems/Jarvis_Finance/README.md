@@ -9,7 +9,7 @@
 *JARVIS Finance Command Center — Main Dashboard Overview.*
 
 <!-- Dashboard screenshot intentionally omitted until a sanitized image is uploaded.
-     When ready, add 03-RDP-VM-Infrastructure/Subsystems/Jarvis_Finance/assets/finance-command-center.png,
+     When ready, add 03-RDP-VM-Infrastructure/Jarvis/Subsystems/Jarvis_Finance/assets/finance-command-center.png,
      then uncomment the Markdown image line below. Never publish live balances,
      personal names, account numbers, tokens, or private LAN addresses. -->
 
@@ -876,7 +876,7 @@ The owner's own bank, card, loan, payroll, HSA, and household-obligation records
 
 ### Public repository versus SKYNET private storage
 
-| May belong in public `03-RDP-VM-Infrastructure/Subsystems/Jarvis_Finance/` | Must stay in private SKYNET storage |
+| May belong in public `03-RDP-VM-Infrastructure/Jarvis/Subsystems/Jarvis_Finance/` | Must stay in private SKYNET storage |
 |---|---|
 | Architecture diagrams, schemas without private examples | Actual bank/loan/payroll records and bank transaction IDs |
 | Sanitized screenshots and illustrative fixtures | Real income, balances, debt principal, family property agreement |
@@ -1064,7 +1064,7 @@ $HOME/.local/share/jarvis-finance-private/
 
 1. Capture the approved four-view Finance Command Center screenshot.
 2. Mask financial figures, names, account identities, device IPs, internal hostnames, private folders and service tokens.
-3. Save it as `03-RDP-VM-Infrastructure/Subsystems/Jarvis_Finance/assets/finance-command-center.png`.
+3. Save it as `03-RDP-VM-Infrastructure/Jarvis/Subsystems/Jarvis_Finance/assets/finance-command-center.png`.
 4. Commit the sanitized screenshot, then uncomment the Markdown image line near the top of this README to display it on GitHub.
 
 ### Updating this document

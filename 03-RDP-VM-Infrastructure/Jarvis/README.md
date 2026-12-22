@@ -45,6 +45,19 @@ Jarvis may read, analyze, compare, summarize, report, recommend, and stage propo
 7. Runtime facts must not be confused with design intent, backup copies, or old proposals.
 8. Local intelligence handles normal operations; external frontier AI is an escalation tier, not the foundation.
 
+
+## Subsystems
+
+Domain-specific extensions operating under the central
+JARVIS AI Harness and its shared governance policies.
+
+- [JARVIS Finance](Subsystems/Jarvis_Finance/README.md)
+- [Local Events](Subsystems/Local-Events/README.md)
+- [Media Pipeline](Subsystems/Media-Pipeline/README.md)
+- [Caleb Remote Node](Subsystems/Caleb-Remote-Node/README.md)
+- [CCNA-Jarvis](Subsystems/CCNA-Jarvis/README.md)
+- [Home Assistant Integration](Subsystems/Home-Assistant-Integration/README.md)
+
 ## Documents
 
 ```mermaid

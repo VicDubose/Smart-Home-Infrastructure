@@ -244,7 +244,7 @@ The system manages a live residential automation environment including:
 - [Frontend Overview](01-Apple-Home/README.md)
 - [Home Assistant Design](02-Home-Assistant/README.md)
 - [Network Design](04-Network-Infrastructure/README.md)
-- [RDP / VM / JARVIS Server (SKYNET)](03-RDP-VM-Infrastructure/README.md)
+- [RDP, VM & AI Infrastructure (SKYNET / JARVIS)](03-RDP-VM-Infrastructure/README.md)
 - [Energy Automation](02-Home-Assistant/04-Energy-Optimization/README.md)
 - [Security and Alarm](02-Home-Assistant/06-Security-and-Alarm/README.md)
 - [Firewall Protections](04-Network-Infrastructure/Firewall-Security/README.md)
@@ -252,12 +252,12 @@ The system manages a live residential automation environment including:
 
 **SKYNET / JARVIS subsystems**
 
-- [JARVIS Finance](03-RDP-VM-Infrastructure/Subsystems/Jarvis_Finance/README.md)
-- [Local Events](03-RDP-VM-Infrastructure/Subsystems/Local-Events/README.md)
-- [Media Pipeline](03-RDP-VM-Infrastructure/Subsystems/Media-Pipeline/README.md)
-- [Caleb Remote Node](03-RDP-VM-Infrastructure/Subsystems/Caleb-Remote-Node/README.md)
-- [CCNA-Jarvis](03-RDP-VM-Infrastructure/Subsystems/CCNA-Jarvis/README.md)
-- [Home Assistant Integration](03-RDP-VM-Infrastructure/Subsystems/Home-Assistant-Integration/README.md)
+- [JARVIS Finance](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Jarvis_Finance/README.md)
+- [Local Events](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Local-Events/README.md)
+- [Media Pipeline](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md)
+- [Caleb Remote Node](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Caleb-Remote-Node/README.md)
+- [CCNA-Jarvis](03-RDP-VM-Infrastructure/Jarvis/Subsystems/CCNA-Jarvis/README.md)
+- [Home Assistant Integration](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Home-Assistant-Integration/README.md)
 - [Caleb Edge Node (network side)](04-Network-Infrastructure/Edge-Node/README.md)
 
 ---

@@ -3,7 +3,7 @@
 > **A rolling 30-day, distance-aware event discovery and recommendation board for SKYNET / JARVIS**<br>
 > Public event sources · Data-quality gating · Deduplication · Geocoding · Optional, queued AI enrichment · Deterministic scoring · Home Assistant and iPad kiosk
 
-**Documentation checkpoint:** November 3, 2026 · **System:** SKYNET / JARVIS · **Repository location:** `03-RDP-VM-Infrastructure/Subsystems/Local-Events/README.md`<br>
+**Documentation checkpoint:** November 3, 2026 · **System:** SKYNET / JARVIS · **Repository location:** `03-RDP-VM-Infrastructure/Jarvis/Subsystems/Local-Events/README.md`<br>
 **Owner:** Tyrone · **Primary area:** Dolomite / Birmingham, Alabama<br>
 **Platform:** Home Assistant Green · Python collectors/application services on SKYNET · iPad kiosk<br>
 
