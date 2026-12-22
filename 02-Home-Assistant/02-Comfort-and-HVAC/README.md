@@ -1,20 +1,3 @@
-diff --git a/02-Home-Assistant/02-Comfort-and-HVAC/README.md b/02-Home-Assistant/02-Comfort-and-HVAC/README.md
-index 8d8610e..58bfea3 100644
---- a/02-Home-Assistant/02-Comfort-and-HVAC/README.md
-+++ b/02-Home-Assistant/02-Comfort-and-HVAC/README.md
-@@ -49,7 +49,7 @@ This platform fit the goals of the house better than a traditional single-zone o
- For a 1300 sq ft home, that matters.
- 
- Instead of pushing conditioned air across the entire house every time comfort is needed, the system can target only the spaces that actually require heating or cooling.
--you gain central air-conditioning feel without the central air conditing. 
-+You get the feel of central air conditioning without the ductwork of a central system.
- 
- That reduces:
- 
-@@ -60,6 +60,38 @@ That reduces:
- 
- ---
- 
 +## HVAC Command Center
 +
 +The HVAC Command Center is the Home Assistant dashboard for whole-home comfort. It has three tabs: the live command center, **Overview + Questions** and **Agent Audit + Performance** (the last two are covered in [Jarvis HVAC Intelligence](#jarvis-hvac-intelligence-weekly-review)).
