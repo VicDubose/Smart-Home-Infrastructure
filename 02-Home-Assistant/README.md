@@ -13,7 +13,7 @@ It is responsible for:
 
 This system is designed as a **layered residential automation platform**, not a collection of unrelated smart devices.
 
-> **Documentation checkpoint:** November 12, 2026. See the [master README](../README.md) for the full system, network, SKYNET server, and cost analysis.
+> **Documentation checkpoint:** December 22, 2026. See the [master README](../README.md) for the full system, network, SKYNET server, and cost analysis.
 
 ---
 
@@ -23,16 +23,17 @@ This system is designed as a **layered residential automation platform**, not a 
 2. [Role in the Overall Architecture](#role-in-the-overall-architecture)
 3. [Platform and Device Strategy](#platform-and-device-strategy)
 4. [System Visibility](#system-visibility)
-5. [Layered Control Model](#layered-control-model)
-6. [Climate Control](#climate-control)
-7. [Presence Model](#presence-model)
-8. [Entry Validation: Alfred DB1 Z-Wave Lock](#entry-validation-alfred-db1-z-wave-smart-lock)
-9. [Energy Control](#energy-control)
-10. [Appliance and Load Control](#appliance-and-load-control)
-11. [Design Pattern: Logic Lives in Sensors](#design-pattern-logic-lives-in-sensors)
-12. [Validation, Monitoring and Backup](#validation-monitoring-and-backup)
-13. [Current System State](#current-system-state)
-14. [Remaining Work](#remaining-work)
+5. [Dashboards](#dashboards)
+6. [Layered Control Model](#layered-control-model)
+7. [Climate Control](#climate-control)
+8. [Presence Model](#presence-model)
+9. [Entry Validation: Alfred DB1 Z-Wave Lock](#entry-validation-alfred-db1-z-wave-smart-lock)
+10. [Energy Control](#energy-control)
+11. [Appliance and Load Control](#appliance-and-load-control)
+12. [Design Pattern: Logic Lives in Sensors](#design-pattern-logic-lives-in-sensors)
+13. [Validation, Monitoring and Backup](#validation-monitoring-and-backup)
+14. [Current System State](#current-system-state)
+15. [Remaining Work](#remaining-work)
 
 **Subsystem deep dives**
 
@@ -54,7 +55,7 @@ Every decision in the house runs through the same chain:
 4. **The time engine sets the mode.** CHEAP, STRICT, or NORMAL, taken directly from Alabama Power's RTA time-of-use plan.
 5. **Template sensors decide.** "Powerwall may carry home," "Tesla may charge," "dishwasher may start." Each decision is one sensor.
 6. **Automations act.** They follow the sensor: permission on → device on, permission off → device off.
-7. **Apple Home shows the result.** People see and control the human-relevant devices; the backend logic stays hidden.
+7. **Apple Home and the dashboards show the result.** People see and control the human-relevant devices in Apple Home; the [Home Assistant dashboards](#dashboards) show the full picture and why each decision was made.
 
 ```mermaid
 flowchart LR
@@ -105,7 +106,7 @@ flowchart TB
         TESLA["Tesla<br/>Powerwall 3 · Model 3"]
     end
 
-    subgraph SKY["SKYNET server (VLAN 10)"]
+    subgraph SKY["SKYNET server"]
         EUFY["eufy_ws bridge"]
         APS["Alabama Power<br/>usage importer"]
         JV["JARVIS<br/>weekly review (read-only)"]
@@ -124,7 +125,7 @@ flowchart TB
 
 ## Platform and Device Strategy
 
-The system runs on a **Home Assistant Green** connected over **wired RJ45 Ethernet** on the home VLAN for stability. A locally attached **Z-Wave controller** provides low-power mesh communication for infrastructure devices.
+The system runs on a **Home Assistant Green** connected over **wired RJ45 Ethernet** for stability. It moves onto the IoT VLAN when the FortiGate segmentation goes live (see [Firewall Protections](../04-Network-Infrastructure/Firewall-Security/README.md)). A locally attached **Z-Wave controller** provides low-power mesh communication for infrastructure devices.
 
 ### Preferred protocols
 
@@ -183,6 +184,45 @@ This network forms the backbone of:
 - environmental sensing  
 - presence support  
 - automation triggers  
+
+---
+
+## Dashboards
+
+Home Assistant has three working dashboards. Each one is documented with its subsystem, and they link to each other, so any decision can be traced from the house-wide view down to the room, the appliance or the weekly review.
+
+<p align="center">
+  <img src="./Screenshots/Screenshot%202026-12-21%20195703.png" width="290" alt="HVAC Command Center"/>
+  <img src="./04-Energy-Optimization/docs/Screenshot%202026-12-17%20190544.png" width="290" alt="Energy Command"/>
+  <img src="./Screenshots/Screenshot%202026-12-21%20212015.png" width="290" alt="Jarvis HVAC Intelligence"/>
+</p>
+
+| Dashboard | Answers | Main views | Documented in |
+| --- | --- | --- | --- |
+| **HVAC Command Center** | Is every room comfortable, and is the HVAC behaving? | Zone cards, power mode, house state, 24 h room temperatures, comfort settings, 24-hour runtime, Layer 0 heater protection, system health | [Comfort and HVAC](./02-Comfort-and-HVAC/README.md#hvac-command-center) |
+| **Jarvis HVAC Intelligence** (two tabs of the HVAC dashboard) | What went wrong this week, and did the review itself run properly? | Weekly verdict, rooms this week, findings, heater protection; run audit, temperature history, review pipeline | [Comfort and HVAC](./02-Comfort-and-HVAC/README.md#jarvis-hvac-intelligence-weekly-review) |
+| **Energy Command** | When is power cheap, what ran when, and what is the battery and car doing? | Power mode bar, device activity by power window, peak / demand tiles, Powerwall policy, car charging, Layer 3 switches | [Energy Optimization](./04-Energy-Optimization/README.md) |
+| **Apple Home + iPad kiosk** | What can the household see and control? | Rooms, scenes, Siri, alerts, shared kitchen terminal | [Apple Home](../01-Apple-Home/README.md) |
+
+```mermaid
+flowchart TB
+    HA["Home Assistant<br/>sensors · policy · automations"]
+    SKY["SKYNET · Jarvis<br/>weekly HVAC review"]
+    HA --> HVAC["HVAC Command Center"]
+    HA --> EN["Energy Command"]
+    SKY -->|"read-only report"| JV["Jarvis HVAC Intelligence<br/>Overview · Agent Audit"]
+    HA -.->|"history"| SKY
+    HVAC <-->|"tabs"| JV
+    HVAC <-->|"link: Go to the energy dashboard"| EN
+    HA -->|"HomeKit Bridge"| AH["Apple Home<br/>iPad kiosk · iPhones · HomePod"]
+```
+
+**How they tie together:**
+
+- **One power mode everywhere.** The CHEAP / NORMAL / STRICT state from the time engine appears on every dashboard, so the HVAC view and the energy view always agree on why something is or isn't running.
+- **The same devices, two angles.** The AC heads appear as comfort on the HVAC Command Center and as load on Energy Command's "device activity by power window" chart.
+- **Live vs weekly.** The HVAC Command Center shows now; Jarvis HVAC Intelligence shows the week, using the same zones and Layer 0 heaters, and never changes a setting.
+- **Back end vs front end.** The dashboards show everything; Apple Home shows only what the household needs.
 
 ---
 
@@ -249,7 +289,7 @@ The blind motors run on batteries, so the logic keeps movement to a minimum.
 
 ### Layer 3 — Energy Optimization
 
-Battery-first control of utility time windows, Powerwall behavior, Tesla charging, solar overflow, and load coordination. See [Energy Control](#energy-control).
+Holiday-aware time engine, Powerwall reserve management, the Tesla charge guard and solar car ramp, appliance load shaving, and demand-charge monitoring. See [Energy Control](#energy-control), [Energy Optimization](./04-Energy-Optimization/README.md) and [Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
 
 ---
 
@@ -324,64 +364,67 @@ The lock does not arm or disarm the alarm either; presence does. See [Security a
 
 ## Energy Control
 
-The house operates as a **battery-governed residential microgrid** on Alabama Power's **RTA (Residential Time Advantage)** plan, with the **EV Night Charging Discount** stacked on top.
+The house runs as a **battery-governed residential microgrid** on Alabama Power's **Rate RTA (Residential Time Advantage)** with the **EV Night Charging Discount** stacked on top. Live status is on the [Energy Command](#dashboards) dashboard.
+
+> **Rollout (Dec 2026):** the time engine, car charge guard and demand monitoring are live. The Powerwall manager and solar car loop are built but switched off until the Powerwall 3 is commissioned and reporting live power. Load shaving goes live in January.
 
 ### Time engine
 
 | Mode | Hours | RTA price (base) | What Home Assistant does |
 |---|---|---|---|
-| **CHEAP** | ~9 PM → **4:45 AM** | Economy 10.6092¢, minus 1.7155¢ EV discount (9 PM – 5 AM) | House runs on grid; EV charging and deferred loads allowed |
-| **STRICT** | Winter 5–9 AM · Summer 1–7 PM (weekdays) | Winter peak 12.6092¢ · Summer peak **25.6092¢** | Battery carries the house; major loads blocked |
+| **CHEAP** | 9 PM → **4:45 AM** | Economy 10.6092¢, minus 1.7155¢ EV discount (9 PM – 5 AM) | EV charges; battery idles; deferred loads allowed |
+| **STRICT** | Winter weekdays 5–9 AM · Summer weekdays 1–7 PM | Winter peak 12.6092¢ · Summer peak **25.6092¢** | Battery carries the house; big loads held; home EV charging held |
 | **NORMAL** | All other hours | Economy 10.6092¢ | Solar first, battery second |
 
 - **4:45 AM buffer:** CHEAP ends 15 minutes before the discount ends and before the 5 AM winter peak starts, so nothing spills into the expensive window.
-- Weekends and RTA holidays have no peak period.
+- **RTA holidays have no peak:** New Year's Day, Independence Day, Labor Day, Thanksgiving and Christmas (a Sunday holiday moves to Monday).
 - Fuel (ECR), NDR and taxes are added to every kWh; the root README models these at about 3¢/kWh.
 
 ### Powerwall governance
 
-Battery **carries the home** when all of these are true:
+Home Assistant manages the Powerwall's backup reserve. First match wins:
 
-- not CHEAP
-- not Storm Watch
-- not a battery fill day
-- above the reserve floor (~20–21%)
+| Situation | Reserve | Effect |
+|---|---|---|
+| **Storm** (HA's storm switch or Tesla's storm-active signal) | 100% | Battery held full for outages |
+| **Fill day** (New Year's Day, Labor Day, Thanksgiving, Christmas) | 100% | Battery reset to full at economy rates |
+| **CHEAP** | Held at its 9 PM charge | Battery idles; the grid carries the house |
+| Otherwise | 20% | Battery carries the house |
 
-Battery **stops carrying** when CHEAP is active, Storm Watch is active, or the battery is below reserve.
-
-- **Storm override:** if Tesla Storm Watch activates, Home Assistant backs off completely and the Powerwall manages itself.
-- **Fill days:** New Year's Day, Labor Day, Thanksgiving, Christmas. The house runs on grid and the battery fills to 100% to reset winter deficits. All four are RTA holidays with no peak, so the refill is billed at economy rates.
+It never buys peak power and never exports. Tesla's **Storm Watch** is only a feature setting; HA treats a storm as active only from its own switch or Tesla's storm-active signal.
 
 ```mermaid
 flowchart TD
-    S(["State change"]) --> STORM{"Storm Watch?"}
-    STORM -->|yes| SELF["HA backs off<br/>Powerwall self-governs"]
-    STORM -->|no| FILL{"Fill day?"}
-    FILL -->|yes| GF["Grid carries house<br/>battery → 100%"]
-    FILL -->|no| CH{"CHEAP?"}
-    CH -->|yes| GC["Grid carries house<br/>EV + deferred loads OK"]
-    CH -->|no| RES{"Above ~20–21%<br/>reserve?"}
-    RES -->|yes| BAT["Battery carries house"]
-    RES -->|no| GR["Grid support<br/>protect reserve"]
+    S(["Every change + every 15 min"]) --> ST{"Storm active?"}
+    ST -->|yes| A["Reserve 100%<br/>battery held full"]
+    ST -->|no| FD{"Fill day?"}
+    FD -->|yes| B["Reserve 100%<br/>refill at economy rates"]
+    FD -->|no| CH{"CHEAP?"}
+    CH -->|yes| C["Reserve = 9 PM charge<br/>battery idles, grid carries"]
+    CH -->|no| D["Reserve 20%<br/>battery carries the house"]
 ```
 
 ### Tesla Model 3 as the energy sink
 
-The car is the house's flexible load and the destination for extra solar. **Charge permission** is on when any one of these is true:
+The Tesla app starts charging at 9 PM; Home Assistant guards it at home.
 
-1. **CHEAP window:** the main charging period, at the discounted night rate
-2. **Emergency:** car below 10% → charge until it reaches 30%
-3. **Solar sink:** Powerwall at 100% and stable for 10 minutes, solar still producing, car at home
-
-Permission on → charging on. Permission off → charging off.
+- **Emergency:** below 10%, charging is always allowed until 30%, even in peak or a storm.
+- **Charge limit:** 80% daily, 60% on fill days, and +10% when solar is spilling.
+- **Peak:** home charging is held during STRICT.
 
 ### Solar behavior (no-export strategy)
 
 1. Solar powers the house.
-2. Excess charges the Powerwall.
-3. Battery full → overflow goes to the **EV first**, then **HVAC pre-conditioning**, then optional loads.
+2. Excess fills the Powerwall.
+3. From **85%** battery, the car ramps **+5 A per percent**, stopping if it drains the battery by more than 2%.
 
 Exports pay only about 3¢/kWh, so sending solar into the car is worth far more than selling it back.
+
+### Demand charge
+
+The month's highest 15-minute demand is billed at **$1.50/kW**. Home Assistant tracks it overall and per power window.
+
+Full detail: [Energy Optimization](./04-Energy-Optimization/README.md).
 
 ---
 
@@ -399,11 +442,13 @@ This rule matters twice on RTA. Peak energy is expensive, and the plan also char
 | **Tier 1 · Solar only** | Washer, dishwasher, cooking, extra HVAC zones | Run while solar is producing |
 | **Tier 2 · Off during peak** | EV charging, dryer, space heaters | Blocked in STRICT windows |
 
-Examples in production:
+Layer 3 load-shaving rules (built and deployed with the master switch off; live in January once Smart Control is on for both Samsung units):
 
-- Dishwasher held to the CHEAP window (start-time helper and timer)
-- Washer/dryer scheduling
-- Load-stacking prevention (a second major load waits for the first)
+- Washer held only during peak; dryer and dishwasher held until halfway through the NORMAL stretch before CHEAP
+- Every pause/resume is verified and retried, with an alert if it fails
+- Wet-clothes limits: washer within 3 h, dryer within 60 min
+- One big load at a time outside CHEAP; Run Now overrides one cycle
+- Grid cap on demand: car amps first, then the dryer
 - Freeze-heater coordination with Layer 0
 - Kasa power-monitoring plugs confirm what is actually drawing power
 
@@ -419,6 +464,8 @@ flowchart LR
 ```
 
 **Goal:** no uncontrolled energy spikes and no peak stacking.
+
+Full detail: [Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
 
 ---
 
@@ -466,17 +513,17 @@ Why:
 
 ### Monitoring dashboard
 
-Power mode · Battery % · Solar production · Home load · AC zones · Tesla state
+Power mode · Battery % · Solar production · Home load · AC zones · Tesla state, split across the [HVAC Command Center and Energy Command](#dashboards) dashboards.
 
 ### JARVIS weekly review
 
-The SKYNET server pulls **9 days of history** (a 7-day review with 2 days of overlap) for a curated list of HA entities, every Tuesday and Saturday. It compares three things:
+Jarvis on the SKYNET server reviews the house every week and publishes a report to the [Jarvis HVAC Intelligence](#dashboards) tabs. It compares three things:
 
 ```text
 This repo (should happen) → HA-Home-Server repo (is configured) → HA history (actually happened)
 ```
 
-It then writes an advisory report. Typical findings are a zone that ran unusually often, high humidity in a room, a helper that stopped recording history, or EV charging that needs checking against its allowed windows. **JARVIS is read-only:** it never changes HA configuration, automations, or Tesla/Powerwall settings. Every change is a staged proposal that I review.
+The findings come from deterministic Python checks; a local model only writes the plain-language summary. Typical findings are a zone that ran unusually often or stayed out of its comfort band, a Layer 0 heater exceeding its cap, a helper that stopped recording history, or EV charging that needs checking against its allowed windows. **JARVIS is read-only:** it never changes HA configuration, automations, or Tesla/Powerwall settings. Every change is a staged proposal that I review. The current HVAC review, its schedule and its pipeline are documented in [Comfort and HVAC](./02-Comfort-and-HVAC/README.md#jarvis-hvac-intelligence-weekly-review).
 
 Note: an entity that exists but returns no history isn't necessarily broken. Helpers, timers, and entities with no state changes often return nothing.
 
@@ -500,9 +547,13 @@ The Home Assistant layer is part of a fully built, production-level smart home p
 | Apple Home bridge integration | ✅ Complete |
 | Alabama Power usage import | ✅ Complete (runs on SKYNET) |
 | Power monitoring deployment | ✅ Complete |
-| Load-shaving system | ✅ Complete |
-| Network infrastructure (wired RJ45, VLAN segmentation) | ✅ Complete |
-| Layer 3 energy optimization | 🔄 Staged rollout |
+| Load-shaving system | 🔄 Built; goes live in January |
+| Security and alarm (presence-armed) | ✅ Complete |
+| HVAC Command Center + Energy Command dashboards | ✅ Complete |
+| Jarvis weekly HVAC review | ✅ Complete (read-only) |
+| Network infrastructure (wired RJ45) | ✅ Complete |
+| VLAN segmentation (FortiGate) | 🔄 Configuration built, rollout staged |
+| Layer 3 energy optimization | 🔄 Batch 1 live; Powerwall manager and solar car loop wait on Powerwall commissioning |
 | Layer 2.5 blinds | 📋 Planned (hardware not yet installed) |
 
 ---
@@ -513,10 +564,10 @@ The system is no longer in the build phase. It is focused on deployment timing, 
 
 ### Current priorities
 
-1. Full Layer 3 deployment
-2. Washer/dryer automation polish
-3. Smart blinds installation (Layer 2.5)
-4. Security automation cleanup
+1. Powerwall 3 commissioning, then switch on the Powerwall manager and solar car loop
+2. Load shaving go-live in January (Smart Control on both Samsung units)
+3. Act on the weekly Jarvis HVAC findings (Layer 0 heater caps, comfort-band gaps)
+4. Smart blinds installation (Layer 2.5)
 5. Energy tuning after rollout, using JARVIS reviews and real Alabama Power bills
 
 ---
@@ -541,50 +592,3 @@ The system is no longer in the build phase. It is focused on deployment timing, 
 - energy-aware orchestration on a real time-of-use tariff  
 - hardened infrastructure  
 - staged, reviewed deployment
-
-### Layer 3 — Energy Optimization
-
-Holiday-aware time engine, Powerwall reserve management, the Tesla charge guard
-and solar car ramp, appliance load shaving, and demand-charge monitoring.
-See [Energy Optimization](./04-Energy-Optimization/README.md) and
-[Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
-
-
-## Energy Control
-
-The house runs as a battery-governed microgrid on Alabama Power's **Rate RTA**
-with the EV Night Charging discount.
-
-| Mode | Hours | What Home Assistant does |
-|---|---|---|
-| **CHEAP** | 9 PM → 4:45 AM | EV charges; battery idles; deferred loads allowed |
-| **STRICT** | Winter weekdays 5–9 AM · Summer weekdays 1–7 PM | Battery carries the house; big loads held; home EV charging held |
-| **NORMAL** | All other hours | Solar first, battery second |
-
-RTA holidays (New Year's, Independence Day, Labor Day, Thanksgiving, Christmas;
-Sunday → Monday) have no peak.
-
-- **Powerwall:** HA manages the reserve. 100% in a storm or on a fill day, held
-  through CHEAP, 20% otherwise so the battery carries the house. It never buys
-  peak power and never exports.
-- **Tesla:** the Tesla app starts charging at 9 PM; HA guards it at home
-  (emergency below 10% always allowed). The limit is 80% daily, 60% on fill days,
-  and +10% when solar is spilling.
-- **Solar:** Powerwall fills first; from 85% the car ramps +5 A per percent,
-  stopping if it drains the battery by more than 2%.
-- **Demand:** the month's highest 15-minute demand ($1.50/kW) is tracked per window.
-
-Full detail: [Energy Optimization](./04-Energy-Optimization/README.md).
-
-
-Rules in production (Layer 3 load shaving):
-
-- Washer held only during peak; dryer and dishwasher held until halfway through
-  the NORMAL stretch before CHEAP
-- Every pause/resume is verified and retried, with an alert if it fails
-- Wet-clothes limits: washer within 3 h, dryer within 60 min
-- One big load at a time outside CHEAP; Run Now overrides one cycle
-- Grid cap on demand: car amps first, then the dryer
-- Kasa plugs confirm what is actually drawing power
-
-Full detail: [Appliance and Load Control](./05-Appliance-and-Load-Control/README.md).
