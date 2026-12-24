@@ -15,9 +15,10 @@ The alarm has **no disarm keypad**. Nobody arms or disarms it by hand: the same 
 3. [Alarm Response](#alarm-response)
 4. [Apple Home: Sound Recognition and Urgent Alerts](#apple-home-sound-recognition-and-urgent-alerts)
 5. [Police Dispatch: eufy Protection Plan (Basic)](#police-dispatch-eufy-protection-plan-basic)
-6. [Where Each Decision Lives](#where-each-decision-lives)
-7. [Failure Modes](#failure-modes)
-8. [Design Summary](#design-summary)
+6. [Viewing, Alerts and Privileges](#viewing-alerts-and-privileges)
+7. [Where Each Decision Lives](#where-each-decision-lives)
+8. [Failure Modes](#failure-modes)
+9. [Design Summary](#design-summary)
 
 ---
 
@@ -118,10 +119,44 @@ Police dispatch is a **deliberate human step**, not automatic.
 | Step | What happens |
 | --- | --- |
 | 1 | The alarm sounds and household phones get the alert |
-| 2 | A household member checks the cameras and, if it's real, requests emergency service in the eufy app |
+| 2 | The home owner checks the cameras and, if it's real, requests emergency service in the eufy app (see [privileges](#viewing-alerts-and-privileges)) |
 | 3 | The eufy monitoring center follows up and dispatches police to the house unless safety is confirmed |
 
 **Why Basic and not automatic monitoring:** an automatic dispatch from a camera detection would send police for false alarms. With Basic, a person confirms first, and the plan includes false-alarm forgiveness. Automatic, sensor-triggered dispatch is available on eufy's higher tier if that ever becomes the better trade-off.
+
+---
+
+## Viewing, Alerts and Privileges
+
+Every household phone has **eufy notifications enabled**, so alarms reach everyone directly. Watching the cameras and calling the police are deliberately split between two apps:
+
+| Action | Apple Home app | eufy app |
+| --- | --- | --- |
+| Receive alarm notifications | Urgent alerts (HomePod sound recognition) | eufy alerts, enabled on every household phone |
+| Remote live view | ✅ | ✅ |
+| Request police (Protection Plan) | ❌ | ✅ owner account only |
+
+Because police dispatch can **only** be started from the eufy app itself, the two apps give a clean privilege split:
+
+```mermaid
+flowchart LR
+    subgraph AH ["Apple Home · shared with guests and household"]
+        G["Guest / household member"] --> V1["Live view"]
+        G --> N1["Urgent alerts"]
+    end
+    subgraph EU ["eufy app · home owner"]
+        O["Home owner"] --> V2["Live view"]
+        O --> N2["eufy alerts"]
+        O --> POL["Request police<br/>Protection Plan (Basic)"]
+    end
+    G -.-x|"no path"| POL
+```
+
+- **Guests and shared users** get Apple Home access: they can see the cameras and get alerts, but nothing in Apple Home can send police.
+- **The home owner** holds the eufy account, the only place a police request can start.
+- **Revoking a guest** in Apple Home removes their camera access without touching the alarm, the eufy account or the monitoring plan.
+
+This keeps the most serious action, sending police, with the person accountable for it, while everyone else still sees what is happening.
 
 ---
 
@@ -133,7 +168,7 @@ Police dispatch is a **deliberate human step**, not automatic.
 | Detect an intrusion | Eufy cameras + HomeBase | No |
 | Sound the sirens | Eufy cameras + HomeBase | No |
 | Alert the household | Eufy + Apple Home | No |
-| Request police | Household member, eufy Protection Plan (Basic) | No |
+| Request police | Home owner in the eufy app, eufy Protection Plan (Basic) | No |
 | Occupancy for comfort automations | Home Assistant, via the `eufy_ws` bridge on SKYNET | Yes |
 
 The alarm itself never depends on the SKYNET server or Home Assistant. If the server is down, the alarm still arms, detects and sounds; only Home Assistant's view of occupancy is affected, and that layer [fails open](../03-Presence-and-Occupancy/README.md#fail-open-philosophy).
