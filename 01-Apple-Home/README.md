@@ -172,7 +172,7 @@ flowchart LR
     SI["🚨 Security sirens<br/>cameras + HomeBase"] --> HP
     HP["HomePod mini<br/>Sound Recognition"] --> AL["Urgent Home alert"]
     AL --> P1["📱 Every household iPhone<br/>home or away"]
-    P1 --> ACT["Open live view · call for help · check on the house"]
+    P1 --> ACT["Open live view in the Home app<br/>owner can request police in the eufy app"]
 ```
 
 ### Why this matters
@@ -206,13 +206,15 @@ flowchart LR
 | Permissions | Each person's access is set per user: remote access, and whether they can edit accessories and automations (see the *Home Access & Permissions* screenshot above) |
 | Remote access | Handled by the Home hub through Apple's infrastructure; nothing on the home network is exposed to the internet |
 | Shared device | The iPad kiosk gives everyone a common control point without needing a personal device |
-| Removing access | Revoking a person in the Home app removes their control immediately |
+| Cameras and police | Guests and shared users can view the cameras and get alerts in Apple Home, but a police request can only start from the home owner's eufy app (see [Security and Alarm](../02-Home-Assistant/06-Security-and-Alarm/README.md#viewing-alerts-and-privileges)) |
+| Removing access | Revoking a person in the Home app removes their control immediately, including camera access, without touching the alarm or the eufy monitoring plan |
 
 ### Why this is the easiest secure option
 
 - **Easy:** family members use the Home app and Siri they already know.
 - **Shared:** one Home, many people, consistent on every device.
 - **Secure:** end-to-end encrypted device communication, per-person permissions, and no exposed services. Home Assistant stays local-only behind it.
+- **Privilege split:** everyone shared into Apple Home can watch the cameras, but only the home owner's eufy app can send police.
 
 ---
 
@@ -266,6 +268,12 @@ Apple Home presence directly controls the behavior of the **Eufy security system
 - reduced false alerts
 - seamless transition between states
 
+### Cameras in Apple Home
+
+- **Remote live view** works in both the Home app and the eufy app.
+- **eufy notifications** are enabled on every household phone, alongside Apple Home's urgent alerts.
+- **Police dispatch** (eufy Protection Plan, Basic) can only be started from the eufy app by the home owner, so Apple Home can be shared with guests without giving them that power. See [Viewing, Alerts and Privileges](../02-Home-Assistant/06-Security-and-Alarm/README.md#viewing-alerts-and-privileges).
+
 See [Security and Alarm](../02-Home-Assistant/06-Security-and-Alarm/README.md) for the alarm response.
 
 ---
@@ -279,6 +287,7 @@ Using HomePods and Siri:
 ### Notifications Include
 
 - urgent alerts when an alarm sound is detected
+- live camera view from the Home app (eufy's own alerts arrive through the eufy app)
 - dishwasher allowed to run during low-cost energy windows
 - washer and dryer completion alerts
 - system status updates and alerts
