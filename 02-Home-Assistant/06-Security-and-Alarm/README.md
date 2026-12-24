@@ -14,9 +14,10 @@ The alarm has **no disarm keypad**. Nobody arms or disarms it by hand: the same 
 2. [Arming and Disarming](#arming-and-disarming)
 3. [Alarm Response](#alarm-response)
 4. [Apple Home: Sound Recognition and Urgent Alerts](#apple-home-sound-recognition-and-urgent-alerts)
-5. [Where Each Decision Lives](#where-each-decision-lives)
-6. [Failure Modes](#failure-modes)
-7. [Design Summary](#design-summary)
+5. [Police Dispatch: eufy Protection Plan (Basic)](#police-dispatch-eufy-protection-plan-basic)
+6. [Where Each Decision Lives](#where-each-decision-lives)
+7. [Failure Modes](#failure-modes)
+8. [Design Summary](#design-summary)
 
 ---
 
@@ -26,7 +27,7 @@ The alarm has **no disarm keypad**. Nobody arms or disarms it by hand: the same 
 2. **The alarm arms itself.** Apple Home's departure automation sets the Eufy system to **Away**.
 3. **The cameras and HomeBase watch.** While armed, a detection at any camera is treated as an intrusion.
 4. **The house sounds the alarm everywhere at once.** Each camera's siren and the HomeBase siren go off together.
-5. **The household is alerted.** Eufy sends the alarm to household phones; police notification is an available escalation.
+5. **The household is alerted.** Eufy sends the alarm to household phones. If the alarm is real, one tap in the eufy app requests police through the eufy Protection Plan (Basic).
 6. **The first person home disarms it.** Apple Home's arrival automation sets the system back to **Home**, with no code to enter.
 
 ```mermaid
@@ -39,7 +40,7 @@ flowchart TB
     ALARM --> S1["Siren at every camera"]
     ALARM --> S2["Siren at the HomeBase"]
     ALARM --> N["Alert to household phones"]
-    N -.->|"escalation"| POL["Police notification"]
+    N -.->|"one tap in the eufy app"| POL["eufy Protection Plan (Basic)<br/>monitoring center dispatches police"]
     S1 & S2 -.->|"heard by"| HP["HomePod Sound Recognition"]
     HP --> UA["Urgent alert to every Apple Home user"]
 ```
@@ -72,7 +73,7 @@ An armed intrusion is loud on purpose. Every siren in the system fires together 
 | Local deterrent | Every Eufy camera | Built-in siren sounds at the camera |
 | Local deterrent | Eufy HomeBase | Indoor siren sounds at the base |
 | Household notification | Eufy alerts | Alarm notification to household phones |
-| Escalation | Police notification | Available when an alarm needs a response |
+| Escalation | eufy Protection Plan (Basic) | A household member requests emergency service in the eufy app; the monitoring center follows up and dispatches police |
 | Whole-home awareness | HomePod mini | Recognizes the alarm sound and pushes an urgent alert to every Apple Home user |
 
 ```mermaid
@@ -89,7 +90,8 @@ sequenceDiagram
     B->>P: alarm notification
     H->>H: hears the alarm sound
     H->>U: urgent alert
-    Note over P,U: police notification available as escalation
+    P->>P: real alarm? one tap requests help
+    Note over P: eufy monitoring center calls back and dispatches police
 ```
 
 ---
@@ -109,6 +111,20 @@ If one notification path fails, the other still reaches the household. The same 
 
 ---
 
+## Police Dispatch: eufy Protection Plan (Basic)
+
+Police dispatch is a **deliberate human step**, not automatic.
+
+| Step | What happens |
+| --- | --- |
+| 1 | The alarm sounds and household phones get the alert |
+| 2 | A household member checks the cameras and, if it's real, requests emergency service in the eufy app |
+| 3 | The eufy monitoring center follows up and dispatches police to the house unless safety is confirmed |
+
+**Why Basic and not automatic monitoring:** an automatic dispatch from a camera detection would send police for false alarms. With Basic, a person confirms first, and the plan includes false-alarm forgiveness. Automatic, sensor-triggered dispatch is available on eufy's higher tier if that ever becomes the better trade-off.
+
+---
+
 ## Where Each Decision Lives
 
 | Decision | Lives on | Needs SKYNET or Home Assistant? |
@@ -117,6 +133,7 @@ If one notification path fails, the other still reaches the household. The same 
 | Detect an intrusion | Eufy cameras + HomeBase | No |
 | Sound the sirens | Eufy cameras + HomeBase | No |
 | Alert the household | Eufy + Apple Home | No |
+| Request police | Household member, eufy Protection Plan (Basic) | No |
 | Occupancy for comfort automations | Home Assistant, via the `eufy_ws` bridge on SKYNET | Yes |
 
 The alarm itself never depends on the SKYNET server or Home Assistant. If the server is down, the alarm still arms, detects and sounds; only Home Assistant's view of occupancy is affected, and that layer [fails open](../03-Presence-and-Occupancy/README.md#fail-open-philosophy).
@@ -141,4 +158,5 @@ The alarm itself never depends on the SKYNET server or Home Assistant. If the se
 - **No disarm keypad, no codes:** arming and disarming follow the household automatically; the door lock audits entry but never controls the alarm.
 - **Loud everywhere:** every camera and the HomeBase sound together.
 - **Two notification paths:** Eufy alerts and Apple Home urgent alerts from HomePod sound recognition.
+- **Human-confirmed police dispatch:** one tap through the eufy Protection Plan (Basic), so false alarms don't send police.
 - **Independent of the server:** the alarm keeps working if SKYNET or Home Assistant is down.
