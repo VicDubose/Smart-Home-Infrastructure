@@ -5,7 +5,7 @@ Production container:
 - Name: `jellyfin`
 - Image: `jellyfin/jellyfin`
 - Restart policy: `unless-stopped`
-- Port: `8096`
+- Port: Jellyfin default, reached on Caleb's LAN and Tailscale
 - Snapshot health: `healthy`
 - Snapshot HTTP check: `200`
 

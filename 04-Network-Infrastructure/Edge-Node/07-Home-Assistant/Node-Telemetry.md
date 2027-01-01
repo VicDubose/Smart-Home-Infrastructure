@@ -1,6 +1,6 @@
 # Node Telemetry
 
-Home Assistant polls the local Caleb Node API at `http://127.0.0.1:8787/api/status` on a 30-second interval.
+Home Assistant polls the local Caleb Node API at `http://127.0.0.1:<node-api-port>/api/status` on a 30-second interval.
 
 The API aggregates node, storage, network/VPN, Docker, Jellyfin, ingest and recent-error state. HA template sensors then expose that state to dashboards and automations.
 

@@ -15,7 +15,7 @@ flowchart TB
     subgraph SC ["SKYNET-CORE — live"]
         U1["ufw default deny inbound"]
         U2["DOCKER-USER chain<br/>covers container-published ports"]
-        U3["IP forwarding off"]
+        U3["No routing between<br/>lab and home bridges"]
     end
     subgraph CE ["Caleb edge server — planned"]
         C1["Linux host firewall<br/>default deny inbound"]
@@ -58,11 +58,11 @@ flowchart LR
 | --- | --- | --- |
 | Admin workstation | SSH, management UIs | Administration |
 | VLAN 10 household devices | Household services (Jellyfin, Open WebUI, dashboards) | Normal use |
-| Caleb edge server (via tunnel) | Open WebUI, Jellyfin, ingest endpoint, SSH | Matches FortiGate policy 1100; SSH keys restricted so the edge cannot change the server |
+| Caleb edge server (via tunnel) | Open WebUI, Jellyfin, ingest endpoint, SSH | Matches FortiGate policy 1100. Moving the edge's SSH keys to a non-admin, transfer-only account is agreed and in progress, so the edge can drop files but not change the server |
 | Remote admin VPN clients | Named services only | Remote administration |
 | Anything else | — | Denied and logged |
 
-Additional host controls: IP forwarding off (SKYNET-CORE is trunked into several VLANs and must never route between them), lab bridge kept isolated from the home network.
+Additional host controls: SKYNET-CORE is trunked into the home network and the lab VLAN and must never route between them. IP forwarding has to stay on for Docker, so `DOCKER-USER` drops forwarded traffic between the lab bridge and the home bridge in both directions, and lab traffic into the Docker networks. SKYNET's own connections to both networks are unaffected.
 
 ## Caleb edge server (planned)
 

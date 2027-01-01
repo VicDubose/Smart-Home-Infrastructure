@@ -15,7 +15,7 @@
 | | |
 |---|---|
 | **Documentation checkpoint** | January 1, 2027 (replaces the November 4, 2026 checkpoint) |
-| **Host** | SKYNET (`skynetcam-ser`, 192.168.50.51) · Ubuntu 24.04 LTS · Ryzen 3 PRO 4350GE |
+| **Host** | SKYNET (`skynetcam-ser`) · Ubuntu 24.04 LTS · Ryzen 3 PRO 4350GE |
 | **Repository location** | `03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md` |
 | **Runtime code** | `~/rdp-scripts/Jarvis/media/` · system helpers in `/usr/local/sbin/` |
 | **Library (1 TB, Jellyfin only)** | `/mnt/media` · **Working storage (512 GB)** `/mnt/appdata` |

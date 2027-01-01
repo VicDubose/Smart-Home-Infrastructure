@@ -14,9 +14,9 @@
 - [ ] OpenVPN `tun0` active when required.
 - [ ] Route to SKYNET-CORE (Jarvis) uses the VPN path.
 - [ ] Jarvis reachable.
-- [ ] Home Assistant available on 8123.
-- [ ] Caleb Node API available on 8787 and HA telemetry updates.
-- [ ] Local Events dashboard available on 8788.
+- [ ] Home Assistant available on its port.
+- [ ] Caleb Node API answers locally and HA telemetry updates.
+- [ ] Local Events dashboard available.
 - [ ] Production timers show the documented next runs.
 - [ ] Legacy Friday VPN timers remain disabled.
 - [ ] Raw-disc handoff test succeeds.

@@ -690,7 +690,7 @@ Cockpit provides:
 Example access endpoint:
 
 ```
-https://server-ip:9090
+https://<server>:<cockpit-port>
 ```
 
 Cockpit eliminates the need for separate hypervisor dashboards or container management tools.
@@ -711,7 +711,7 @@ Jellyfin provides:
 • metadata aggregation (posters, descriptions, subtitles)
 
 Example access endpoint:
-http://server-ip:8096
+http://<server>:<jellyfin-port>
 
 Jellyfin operates on a dedicated storage volume to prevent interference with virtual machine workloads and system performance.
 

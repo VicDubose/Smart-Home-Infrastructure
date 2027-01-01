@@ -22,7 +22,7 @@ The system demonstrates real-world applications of:
 - Local-first AI with a governed execution harness
 - DevOps-style configuration management, monitoring, and disaster recovery
 
-> **Documentation checkpoint:** November 12, 2026. Energy and cost figures were re-checked against current Alabama pricing on this date (see [Sources](#sources-for-cost-figures)).
+> **Documentation checkpoint:** January 1, 2027 (results, server hardening, backups and network details). Energy and cost figures were last re-checked against Alabama pricing on November 12, 2026 (see [Sources](#sources-for-cost-figures)).
 
 ---
 
@@ -54,7 +54,7 @@ This repository documents the architecture, automation design, and infrastructur
 ---
 ## Table of Contents
 
-1. [How It All Works](#how-it-all-works)
+1. [How It All Works](#how-it-all-works) · [Results](#results)
 2. [Engineering Methodology](#engineering-methodology-sdlc-informed-design)
 3. [Project Areas](#project-areas) · [Explore the System](#explore-the-system) · [Technology Stack](#technology-stack)
 4. [Physical Network Topology](#physical-network-topology)
@@ -146,7 +146,7 @@ flowchart LR
 - **Home Assistant** records what every device did.
 - **JARVIS** compares three things: what this README says should happen, what the HA configuration says to do, and what actually happened over the last 9 days. It flags the gaps, such as high humidity in a zone, a missing helper history, or the car charging outside its allowed window.
 - **Nothing changes automatically.** JARVIS writes reports and staged proposals. I review and approve every production change, and it is committed to Git so it can be rolled back.
-- **The server checks itself** with `skynet-check` and keeps one encrypted recovery backup, refreshed every 183 days.
+- **The server checks itself** with `skynet-check` and keeps a verified, encrypted recovery backup: one copy on the server, refreshed monthly, and one offline.
 
 ### How the savings happen
 
@@ -159,6 +159,34 @@ flowchart LR
 | **Solar + Powerwall** | Covers daytime and peak load. After the $390/yr solar capacity charge its direct value is modest, so its real role is time-shifting, outage protection, and fueling the car. |
 
 **Result:** a projected **$65–97/month** single electric bill for the house, the HVAC, and the car, about **$2,950–4,250/yr** less than a typical Alabama household spends on electricity, gas, and gasoline. The full math is in [Economic Impact](#economic-impact-of-infrastructure-automation).
+
+---
+
+## Results
+
+What has actually been measured so far, as of **January 1, 2027**. Projections are kept separate below, and the energy savings stay labelled as projections until the Powerwall automation runs live and a full year of bills exists.
+
+### Measured
+
+| Area | Result | When | Evidence |
+|---|---|---|---|
+| **Server hardening** | **25** audit findings logged; **21** closed, **1** in progress, **3** accepted as documented risks. **4 of 5** high-severity findings closed | Dec 5, 2026 → Jan 1, 2027 | [Server Hardening](03-RDP-VM-Infrastructure/Host-System/README.md#server-hardening) |
+| **Host firewall** | From **no host firewall** to default-deny with per-service source lists. The lab VLAN can no longer reach the home LAN or any container | Live Dec 6, 2026 | [Host Firewalls](04-Network-Infrastructure/Firewall-Security/02-Host-Firewalls.md) |
+| **Backups** | From a **105-day-old**, hand-made archive on a worn disk to a scripted **4.2 GB** archive (96,896 files) that passed checksum, full decrypt and a **restore test**, plus an offline copy | Dec 7 and Dec 25, 2026 | [Backup and Recovery](03-RDP-VM-Infrastructure/Host-System/README.md#backup-and-recovery) |
+| **Backup size** | Leaving out re-rippable video shrank the JARVIS workspace in the archive from **114 GB to 2.3 GB** | Dec 7, 2026 | Same |
+| **Server logs** | System journal cut from **3.9 GB** to a **1 GB** cap | Dec 7, 2026 | Same |
+| **HVAC comfort** | Share of running time within 2 °F of target: living room **65 %** (up 30 points on the week before), master bedroom **67 %** (up 42 points), with an outside average of 53.9 °F | Week 2026-W51 (Dec 14–20) | [Jarvis HVAC review](02-Home-Assistant/02-Comfort-and-HVAC/README.md#jarvis-hvac-intelligence-weekly-review) |
+| **Safety review** | The weekly review caught a freeze-protection heater running **627 minutes** in one burst when its plug's own auto-off is **125 minutes**, a failed backstop no single live reading would show | Week 2026-W51 | Same |
+| **Media pipeline** | First fully unattended disc → Jellyfin run: 3 episodes, **2 h 27 min** from disc detected to validation PASS, **0** files overwritten | Dec 30, 2026 | [Media Pipeline](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md#3-status-and-acceptance) |
+| **Library repair** | Audio fingerprinting found an episode stored twice under two numbers and replaced the wrong copy from the disc automatically | Dec 31, 2026 | Same |
+| **Local Events** | The new data-quality gate removed **271** junk or stale rows on its first run, so the AI stopped spending time on them | Nov 2026 | [Local Events](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Local-Events/README.md#2-executive-status) |
+
+### Projected, not yet measured
+
+| Area | Projection | Why it is still a projection |
+|---|---|---|
+| Electric bill (house, HVAC and car) | **$65–97/month**, about **$2,950–4,250/yr** below a typical Alabama household's electricity, gas and gasoline | The Powerwall and solar are installed but the Layer 3 automation is still being built (through about March 2027). Measured bills will replace this once a full year exists |
+| Off-grid time | 15–17 hours a day | Depends on the same Layer 3 work |
 
 ---
 
@@ -214,7 +242,7 @@ The system manages a live residential automation environment including:
   Smart control of HVAC, EV charging, and appliances based on energy pricing and solar production.
 
 - **Backup, Monitoring & Disaster Recovery**  
-  Git-based Home Assistant configuration backups, plus an encrypted SKYNET recovery backup on a rolling 183-day refresh and one-command health checks.
+  Git-based Home Assistant configuration backups, an encrypted SKYNET recovery backup (monthly on the server, plus an offline copy) and one-command health checks.
 
 ---
 
@@ -222,7 +250,8 @@ The system manages a live residential automation environment including:
 
 - Multi-zone HVAC automation with occupancy awareness
 - GitHub-based Home Assistant configuration backup pipeline
-- Encrypted SKYNET recovery backup (AES-256 GPG) with a rolling 183-day refresh, tracked by `skynet-check` and `node-status`
+- Encrypted SKYNET recovery backup (AES-256 GPG), restore-tested, with an offline second copy, tracked by `skynet-check` and `node-status`
+- SKYNET server hardening: 25 audit findings tracked in a register, 21 closed, and a host firewall (ufw + `DOCKER-USER`) with automatic rollback
 - Residential network with a Cisco-switched VLAN design and an isolated EVE-NG lab VLAN
 - Remote desktop / VM environment for automation and development
 - JARVIS weekly review: compares design intent, HA config, and 9 days of runtime history, and stays advisory-only
@@ -235,7 +264,7 @@ The system manages a live residential automation environment including:
 - Caleb remote edge site documented end to end: role, storage, media pipeline, monitoring, recovery and its three-switch port layout
 - Server bridge architecture integrating automation services
 - Apple HomeKit bridge integration with Home Assistant
-- VPN-only remote access (ASUS Instant Guard); no public port forwarding
+- VPN-only remote access (ASUS OpenVPN and Instant Guard); no public port forwarding
 
 ---
 
@@ -282,7 +311,7 @@ The system manages a live residential automation environment including:
 - Cisco Catalyst 2960-C Layer 2 switch (1 Gb/s uplink on `G0/1`)
 - VLAN 10 (home / infrastructure) and VLAN 50 (EVE-NG lab)
 - Spectrum gateway in bridge mode
-- ASUS Instant Guard VPN for remote access
+- ASUS OpenVPN (admin laptop, Caleb's edge node) and Instant Guard (phone, tablet) for remote access
 
 ### Server Infrastructure (SKYNET)
 - Mini desktop Ryzen server: 4 cores / 8 threads, ~32 GB RAM, 2 × 512 GB SSD + 1 TB HDD
@@ -436,7 +465,7 @@ flowchart TB
 
         subgraph OPS["Operations"]
             CHK["skynet-check<br/>jarvis-status<br/>node-status"]
-            BK["Server_Backup<br/>encrypted · 183-day refresh"]
+            BK["Recovery backup<br/>encrypted · monthly + offline copy"]
         end
 
         SUBS --> HARN
@@ -456,8 +485,9 @@ flowchart TB
 | Device | Role |
 |---|---|
 | System SSD | Ubuntu, Docker runtime, AI models, application data |
-| Second SSD | VM disks and app data (Windows 11 ≈ 150 GB, EVE-NG ≈ 170 GB) |
-| 1 TB HDD | Jellyfin media library and the `Server_Backup` recovery archive |
+| Second SSD | VM disks, app data and the encrypted recovery archive (Windows 11 ≈ 150 GB, EVE-NG ≈ 170 GB) |
+| 1 TB HDD | Jellyfin media library (re-creatable; no backups) |
+| Offline SSD | Second copy of the recovery archive, kept unplugged and away from the rack |
 
 ---
 
@@ -579,26 +609,28 @@ JARVIS publishes only accepted, saved data into Home Assistant. Production Home 
 ```mermaid
 flowchart LR
     subgraph HAB["Home Assistant"]
-        HACFG["HA configuration<br/>(YAML packages)"] -->|"automated commits"| GH["GitHub repository"]
+        HACFG["HA configuration<br/>(YAML packages)"] -->|"commits"| GH["GitHub repository"]
     end
 
     subgraph SKB["SKYNET"]
-        APP["App data · configs<br/>Docker compose · scripts"] --> TAR["tar.gz archive"]
-        TAR --> GPG["GPG encrypt<br/>AES-256"]
-        GPG --> SB["/mnt/media/Server_Backup<br/>(1 TB media HDD)<br/>+ .sha256 checksum"]
-        SB --> CHK["skynet-check · node-status<br/>age + next-due report"]
+        APP["App data · configs<br/>Compose files · scripts"] --> TAR["Archive<br/>(video excluded)"]
+        TAR --> GPG["GPG encrypt<br/>AES-256 + SHA-256"]
+        GPG --> VER{"Checksum +<br/>full test decrypt"}
+        VER -->|"pass"| SRV["On-server copy<br/>app-data SSD · monthly"]
+        VER -->|"fail"| KEEP["Keep previous archive"]
+        SRV --> CHK["skynet-check · node-status<br/>age + overdue warning"]
     end
 
-    TIMER["Daily age check"] -->|"newest backup ≥ 183 days"| NEW["Build new backup"]
-    NEW --> VER["Checksum + test decrypt"]
-    VER -->|"verified"| SB
-    VER -->|"only after success"| DEL["Remove previous backup"]
+    SRV -.->|"every other month"| OFF["Offline SSD<br/>stored away from the rack"]
+    OFF -.->|"planned"| CAL["Off-site swap<br/>with Caleb's NAS"]
 ```
 
-- **One rolling recovery backup** is kept in `Server_Backup` on the media drive. It is refreshed every **183 days** (about twice a year), and the old copy is removed only after the new one passes checksum and test-decrypt, so at least one good backup always exists.
-- `skynet-check` reports the backup's age and days until the next refresh, and warns if it becomes overdue.
-- The automated 183-day job is being finalized; the current backup was moved into `Server_Backup` and is tracked by both health checks.
+- **Two copies at all times:** one archive on the server's app-data SSD, refreshed monthly, and one on an offline SSD, refreshed every other month and stored away from the network cabinet. An off-site swap with Caleb's NAS is planned after the NAS upgrade.
+- A new archive replaces the old one only after it passes its checksum and a full test decrypt, so a good copy always exists.
+- The first scripted archive (Dec 7, 2026) passed a **restore test**; the first offline copy was made Dec 25, 2026.
+- Backups no longer live on the 1 TB media HDD, which showed worn sectors in the December audit.
 - Home Assistant configuration is backed up separately to GitHub.
+- Full detail: [Host System: Backup and Recovery](03-RDP-VM-Infrastructure/Host-System/README.md#backup-and-recovery).
 
 ---
 
@@ -850,7 +882,7 @@ The smart home is designed using core engineering principles typically applied t
 - **Local-First Architecture**
   - all critical systems operate on the local network  
   - AI models run locally through Ollama, bound to localhost  
-  - remote access is achieved securely via VPN (ASUS Instant Guard)  
+  - remote access is by VPN only (ASUS OpenVPN and Instant Guard)  
   - no direct exposure of internal services to the public internet  
 
 - **Controlled Exposure (Allowlist Model)**

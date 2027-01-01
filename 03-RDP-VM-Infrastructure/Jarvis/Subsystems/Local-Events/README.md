@@ -434,7 +434,7 @@ cp backups/local_events-pre-hardening-<stamp>.db data/local_events.db
 cd /path/to/local-events-project  # replace with your actual SKYNET project directory
 
 # health
-curl -s http://127.0.0.1:8787/health
+curl -s http://127.0.0.1:<dashboard-port>/health
 systemctl list-timers 'local-events-*' --no-pager
 
 # AI queue

@@ -93,7 +93,7 @@ This lets the system work as a **24/7 infrastructure platform** rather than a us
 | CPU | AMD Ryzen, 4 cores / 8 threads, all allocated to Ubuntu |
 | Memory | ~32 GB RAM |
 | Storage | 2 × 512 GB SSD + 1 TB HDD |
-| Network | Wired to the Cisco Catalyst 3650 on a trunk carrying VLAN 10 (home) and VLAN 50 (EVE-NG lab). SKYNET works in both networks but never routes between them |
+| Network | Wired to the Cisco 2960-C on VLAN 10 (home), with a lab-side attachment for VLAN 50 (EVE-NG) |
 
 ---
 
