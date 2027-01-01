@@ -54,34 +54,34 @@ The **JARVIS Command** dashboard in Home Assistant is fed by the SKYNET exporter
 
 ### Command overview
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162559.png" alt="JARVIS Command overview: SKYNET health, disc pipeline, storage and Caleb edge node" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162559.png" alt="JARVIS Command overview: SKYNET health, disc pipeline, storage and Caleb edge node" width="950"/>
 </p>
 <p align="center"><em>The SKYNET gauges (CPU temperature, load, memory), the disc pipeline stages (Disc → Rip → Encode → Validate → Library), storage for all three drives with the 85 % import guard, held items, and Caleb's edge node.</em></p>
 
 ### Live media pipeline
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162532.png" alt="Live media pipeline, where discs are waiting, validation results, intake lanes and Caleb incoming queue" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162532.png" alt="Live media pipeline, where discs are waiting, validation results, intake lanes and Caleb incoming queue" width="950"/>
 </p>
 <p align="center"><em>The OpenVPN tunnel → receiving → JARVIS (local AI, advisory) → processing → PASS-only import gate → Jellyfin. Also shown: queue and review counts, the three intake lanes, and Caleb's incoming queue.</em></p>
 
 ### Schedule, alerts and timers
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162619.png" alt="Connected devices and the 7-day schedule timeline" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162619.png" alt="Connected devices and the 7-day schedule timeline" width="950"/>
 </p>
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162637.png" alt="Alerts, your timers and Jellyfin status" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162637.png" alt="Alerts, your timers and Jellyfin status" width="950"/>
 </p>
 <p align="center"><em>The 7-day timeline shows the SKYNET media window (top), Caleb's VPN, events AI and transfer slots (middle), and every timer (ticks), with a red line for now. Below it: open alerts, failed and next-up timers, and Jellyfin status (10.11.11, Radeon VAAPI transcoding).</em></p>
 
 ### Caleb's edge node
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162657.png" alt="Caleb edge node and the SKYNET + Caleb week plan" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162657.png" alt="Caleb edge node and the SKYNET + Caleb week plan" width="950"/>
 </p>
 <p align="center"><em>Caleb's last VPN address, disc transfers, and the shared week plan: VPN openings, events AI and transfer slots, taken from Caleb's authoritative <code>vpn-slots.conf</code>.</em></p>
 
 ### The result: JARVIS Media Library
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162414.png" alt="Jellyfin home: Anime, Collections, Movies, Music, Music Videos; Continue Watching and Next Up" width="850"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162414.png" alt="Jellyfin home: Anime, Collections, Movies, Music, Music Videos; Continue Watching and Next Up" width="950"/>
 </p>
 <p align="center"><em>Jellyfin home: Anime, Collections, Movies, Music and Music Videos. The Originals S1 E13, which arrived on Dec 30 by the fully automatic path, is already in Continue Watching.</em></p>
 
@@ -114,11 +114,11 @@ The **JARVIS Command** dashboard in Home Assistant is fed by the SKYNET exporter
 | Handoff worker v2 (PASS gate) | ✅ **Proven** | PASS at 06:54; E13–E15 imported with nothing overwritten |
 | Disc guard + verified eject | ✅ **Live** | Skipped a duplicate Boondocks disc and held discs until verified |
 | Label router v1.4 / guard v1.3 | ✅ **Installed** (Dec 31) | Part/Vol labels are TV; Part 2 Disc 1 gets map key 11 |
-| Episode doctor v1.0 | 🟡 **Installed** (Dec 31) | Sandbox scenarios pass; first live run pending verification |
+| Episode doctor v1.0 | 🟡 **Live** (Dec 31) | **First automatic repair done:** The Originals S1 Disc 3 plan held 1 wrong copy and finished *complete* (Dec 31, 22:25). Danny Phantom found no audio anchors and is under investigation. |
 | Movie lane | 🟡 Working, needs title confirmation | A new movie waits for its title before encoding |
 | Audio CDs (ARM / abcde) | 🟡 Tools present | Music destination not decided yet |
 | Caleb intake + receipts | 🟡 Partial | 8 Hogan's Heroes discs received; 4 sources need a decision |
-| Return sync to Caleb | ⚪ Designed | Runs only inside Caleb's VPN transfer slots |
+| Two-way Caleb exchange | 🟡 Partly live | Raw rips reach SKYNET (8 Hogan's Heroes discs received). The return path, **Server Sync v10.11.66.3**, is Active on Caleb's Jellyfin. No return copy has been recorded yet, and uploads still wait for the events AI (see §9). |
 | HA alerts to the phone | ⚪ Planned | The dashboard works; phone notifications are not wired yet |
 | Blank-disc writing | ⛔ Out of scope | Not part of the ingest path |
 
@@ -231,19 +231,70 @@ Disc maps live in `~/Jarvis/config/arm_handoff_profiles.json`, keyed `show|seaso
 
 ## 9. Caleb's remote node
 
-**SKYNET is the authority; Caleb's laptop is an edge source.** It rips raw discs and sends them over the VPN. SKYNET validates, names and imports them, and return copies go back to Caleb's Jellyfin.
+**SKYNET is the authority; Caleb's laptop is an edge node.** Caleb rips his own discs, SKYNET does all the processing, and Caleb gets a finished copy back to keep locally.
 
-| Window (from Caleb's `vpn-slots.conf`) | Tue | Thu | Sat |
+### How the two-way exchange is supposed to work
+
+1. **Caleb sends raw rips.** He rips movies and TV discs on his laptop and queues the raw rip (`VIDEO_TS` / `BDMV`) for SKYNET.
+2. **SKYNET processes them.** Each rip is received, checked, named, encoded and validated, then imported through the same PASS gate as a local disc.
+3. **Caleb gets a copy back.** The validated result is returned to his Jellyfin through the **Server Sync** plugin and `caleb-edge-pull`.
+4. **Caleb keeps it locally.** The copy lives on his media SSD in full quality, so playback is instant and never depends on the VPN, SKYNET, or transcoding.
+5. **It all happens inside his VPN windows.** While a window is open, traffic flows **both ways at once**: Caleb can keep dumping new rips up to SKYNET while finished copies download to him.
+6. **It doesn't depend on the events planner.** The events AI is just another user of the same windows, and disc traffic doesn't have to wait for it to finish.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Caleb's laptop<br/>(edge · Jellyfin + Server Sync)
+    participant V as VPN window<br/>(Tue · Thu · Sat)
+    participant S as SKYNET<br/>(validate · encode · PASS gate)
+    participant L as SKYNET library<br/>/mnt/media → Jellyfin
+    Note over C,S: window opens by itself (Caleb can also open it by hand)
+    C->>S: upload raw rips (VIDEO_TS / BDMV), resumable
+    S-->>C: receipt: received / checked
+    S->>S: name · encode · full decode · validate
+    S->>L: PASS-only import
+    par while the window stays open
+        C->>S: keep uploading new rips
+    and
+        L-->>C: Server Sync: finished copies download to Caleb's media SSD
+    end
+    Note over C: stored locally in full quality for instant playback
+    Note over C,S: transfers stop cleanly at the end of the window and resume next time
+```
+
+### Windows (from Caleb's `vpn-slots.conf`, the authoritative copy)
+
+| | Tue | Thu | Sat |
 |---|---|---|---|
 | VPN open | 00:55–06:25 | 00:55–05:05 · 07:40–09:45 | 00:55–04:00 |
-| Events AI (runs on SKYNET) | 01:00–05:00 | 01:00–05:00 | — |
 | Disc transfer | 01:05–06:25 | 07:45–09:45 | 01:00–04:00 |
+| Events AI (runs on SKYNET) | 01:00–05:00 | 01:00–05:00 | — |
 
-- Inside each slot: events first, then raw rips to SKYNET, then return copies to Caleb. Transfers resume where they stopped and stop hard at the end of the slot.
-- The VPN opens and closes itself for the slots. Caleb can still open or close it by hand, and a session he opened himself is never closed automatically.
-- SKYNET sends receipts back (a timer runs every 10 minutes). Caleb's laptop must not read SKYNET's `/dash`; the firewall blocks it on purpose.
-- Caleb's own Home Assistant now has one consolidated **Caleb Command Center** dashboard (Overview · Media · Week).
+### What is live and what is still to do
+
+| Piece | State |
+|---|---|
+| VPN opens and closes by itself for the windows; a session Caleb opened by hand is never closed automatically | ✅ Live |
+| Raw rips from Caleb received on SKYNET (8 Hogan's Heroes discs, 49.1 GB) | ✅ Live |
+| Receipts back to Caleb (timer every 10 min) | ✅ Installed |
+| **Server Sync** plugin v10.11.66.3 on Caleb's Jellyfin (repository `JPKribs/jellyfin-plugin-serversync`) | ✅ Active |
+| `caleb-edge-pull`: downloads Server Sync's queue from SKYNET with resume, a 150 GB free-space reserve, one series at a time | 🟡 Installed; no return copy recorded yet |
+| Upload and return **at the same time** within a window | ⚪ To do: the current slot script runs them one after another (events → uploads → return copies) |
+| Disc traffic **not waiting on the events AI** | ⚪ To do: uploads currently wait for `caleb-local-events-overnight` to finish |
+
+### Rules
+- Caleb's laptop must not read SKYNET's `/dash`; the firewall blocks it on purpose.
+- Caleb keeps his raw rip until SKYNET's receipt says it was received intact.
 - Medical or personal data discs stay local on Caleb's laptop: never Jellyfin, never synced.
+- Caleb's own Home Assistant has one consolidated **Caleb Command Center** dashboard (Overview · Media · Week) that shows these windows and transfers.
+
+### Jellyfin plugins (checked Jan 1, 2027)
+
+| Server | Plugins (all **Active**, built for 10.11) | Repositories |
+|---|---|---|
+| **SKYNET** (10.11.11) | Fanart · TMDb Box Sets · Intro Skipper | Jellyfin Stable · Intro Skipper |
+| **Caleb** | Server Sync · Playback Reporting · Artwork · AniDB · Intro Skipper · Bookshelf · Fanart · Webhook | Jellyfin Stable · Server Sync · Intro Skipper |
 
 ---
 
@@ -270,9 +321,9 @@ Disc maps live in `~/Jarvis/config/arm_handoff_profiles.json`, keyed `show|seaso
 | The Boondocks S3 | E08 and E10 missing | Library listing | **S3 Disc 2** fills them (map E06–E10 on file) |
 | The Boondocks S1 Disc 3 | Duplicate disc | Guard: E14–E15 healthy | Skipped, verified, ejected |
 | The Originals S1 | E13–E15 replaced from Disc 3 | Handoff PASS | ✅ Done (Dec 30) |
-| The Originals S1 | E12 and E17 are the same video | Identical length to the ms + identical frames | Episode doctor decides by audio from the Disc 3 rip |
+| The Originals S1 | E12 and E17 were the same video | Identical length to the ms + identical frames | ✅ The episode doctor's backlog pass on the Disc 3 rip held the wrong copy and re-imported from the disc (plan complete, Dec 31 22:25) |
 | The Originals S1 Disc 4 | Unreadable in both drives (plays in a DVD player) | MakeMKV state 0 | Needs a replacement disc. E16 is missing. |
-| Danny Phantom S2 | E03–E06 are **4 identical copies** of *Reign Storm* (E04–E05) | Same size to the byte, same frame MD5 | Episode doctor restores *Pirate Radio*, *Reign Storm* 1 & 2 and *Identity Crisis!* from Part 1 Disc 1 |
+| Danny Phantom S2 | E03–E06 are **4 identical copies** of *Reign Storm* (E04–E05) | Same size to the byte, same frame MD5 | The disc rip moved to the TV lane, but the doctor found no audio anchors, so nothing was held. Under investigation. |
 
 ---
 
@@ -298,10 +349,13 @@ Protected commands that are updated but never removed: `skynet-check`, `node-sta
 
 | Priority | Item | Done when |
 |---|---|---|
-| **A** | Episode doctor first live run (Danny Phantom, Originals E12/E17) | `jarvis-doctor status` shows **complete** and the guard says VERIFIED |
+| **A** | Episode doctor on Danny Phantom S2 (no audio anchors on the first pass) | Plan confident, E03–E06 replaced, guard VERIFIED |
 | **A** | Stale dashboard alert "HP DVD drive is authorized while hardware recovery is paused" | Alert rule updated for the drive being back in service |
 | **B** | Replacement Originals S1 Disc 4 · Boondocks S1 Disc 2 and S3 Disc 2 | E16, E13, E08 and E10 in the library |
 | **B** | Caleb's 4 failed sources (Hogan's Heroes S3) | Decided and re-queued or retired |
+| **B** | SKYNET's Jellyfin Plugins page shows "An error occurred while loading plugins" (plugins themselves are Active) | The page lists installed and catalog plugins |
+| **B** | First Server Sync return copy to Caleb | One item queued on Caleb, pulled in a transfer slot, and playing in his Jellyfin |
+| **B** | Two-way windows: uploads and return copies run in parallel and don't wait on the events AI | Both directions in one window, with a receipt for each |
 | **C** | Phone alerts from HA (`jarvis_drive_alerts.yaml`) | Alert received on the phone |
 | **C** | Music CD destination · Blu-ray movie lane | One CD and one Blu-ray movie imported |
 | **D** | Labels with no season in them · discs that store 2 episodes as one title | Identified by audio without review |
