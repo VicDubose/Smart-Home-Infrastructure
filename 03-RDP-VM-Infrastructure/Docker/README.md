@@ -6,17 +6,28 @@
 | Documentation detail | Value |
 |---|---|
 | **Repository location** | `03-RDP-VM-Infrastructure/Docker/README.md` |
-| **Checkpoint** | November 8, 2026 |
+| **Checkpoint** | November 8, 2026 container inventory · **reviewed January 1, 2027** (host firewall, backups, media acceptance and links updated; the container list itself was not re-captured) |
 | **Inventory source** | Operator-supplied `docker ps` from `onsiteadmin@skynetcam-ser` |
 | **Observed Docker state** | **6 running containers** in the earlier November 8 snapshot; **5** in the later 17:22 CST snapshot (Gusto absent). A separate scheduled Alabama Power container runs ephemerally |
 | **Scope** | Infrastructure and integration documentation; not end-to-end JARVIS acceptance |
 
 > [!IMPORTANT]
-> ****Docker hosts supporting services, while JARVIS retains centralized control over scheduling, validation, AI execution, and approvals.**
+> **Docker hosts supporting services, while JARVIS retains centralized control over scheduling, validation, AI execution, and approvals.**
 
 **Ghostfolio** is planned as the digital portfolio tracker for M1 Finance investments and CDs, providing consolidated investment monitoring within JARVIS Finance.
 
-**Alabama Power** is operational but runs differently from persistent containers. Cron launches a temporary Docker container twice daily, which collects usage data and exits automatically. When website scraping fails, Gmail provides a working fallback. Data is published directly to Home Assistant's long-term statistics rather than a traditional sensor entity, explaining why historical graphs work even when HA displays "Entity not found.
+**Alabama Power** is operational but runs differently from persistent containers. Cron launches a temporary Docker container twice daily, which collects usage data and exits automatically. When website scraping fails, Gmail provides a working fallback. Data is published directly to Home Assistant's long-term statistics rather than a traditional sensor entity, explaining why historical graphs work even when HA displays "Entity not found."
+
+### What changed since the November 8 snapshot
+
+| Area | November 8, 2026 | January 1, 2027 |
+|---|---|---|
+| Host firewall | None; only the home router kept the internet out | **ufw + `DOCKER-USER` rules live since Dec 6, 2026**, managed by one script with preview, a 5-minute automatic rollback and a confirm step |
+| Published containers | Reachable from anything on the LAN | Jellyfin, Open WebUI and WatchState: home network and VPN only. Eufy bridge: Home Assistant Green and the admin devices only |
+| Lab VLAN 50 | SKYNET could route lab traffic into the home LAN | Lab and home traffic can't cross through SKYNET or reach any container |
+| Recovery backup | Newest archive Aug 24, 2026, made by hand, on the media disk | Scripted, encrypted, checksum- and decrypt-verified; restore test passed Dec 7; offline copy made Dec 25 (see [§13](#13-persistent-storage-secrets-and-backup)) |
+| Media pipeline acceptance | Pending | **Proven Dec 30, 2026**: a TV disc went from the drive to Jellyfin unattended behind the PASS gate |
+| Gusto agent | Seen earlier, missing later | The container stops on a nightly schedule. The host audit (Dec 7) traced the dispatcher's nightly failure to that shutdown, not to the agent, and the fix was verified |
 
 ---
 
@@ -64,7 +75,7 @@ The system has **three different responsibility layers**:
 | Area | Documentation status | Interpretation |
 |---|---|---|
 | Docker runtime | **Observed running, two snapshots** | Six containers in the earlier Nov 8 capture; five in the later 17:22 capture, with Gusto not listed. A cron-launched importer is short-lived and does not appear when idle |
-| Media services | **Observed running** | Jellyfin and WatchState show `healthy`; media ingestion acceptance is a separate matter |
+| Media services | **Observed running** | Jellyfin and WatchState show `healthy`. Media ingestion acceptance is tracked separately and was proven on Dec 30, 2026 ([Media Pipeline](../Jarvis/Subsystems/Media-Pipeline/README.md)) |
 | Smart-home bridge | **Observed running** | `eufy_ws` shows `Up`; this snapshot does not supply a health-check result |
 | Local AI interface | **Observed running** | Open WebUI shows `healthy`; inference routing and permissions require separate checks |
 | Finance ledger | **Observed running** | Actual Budget shows `healthy`; bank synchronization and reconciled Finance data are **not** proven by this |
@@ -436,20 +447,40 @@ Docker and KVM compete for the same **host** CPU, memory, storage bandwidth and 
 
 ```mermaid
 flowchart TB
-    USER["Local administrator / approved VPN client"]
-    LAN["Home LAN and host firewall"]
-    BIND["All-interface published services<br/>8080 Open WebUI · 8096 Jellyfin · 3000 Eufy"]
-    WATCH["Host-LAN-IP-bound service<br/>8081 WatchState"]
-    LOCAL["Loopback-only services on SKYNET<br/>5006 Actual · 6080 Gusto"]
-    TUNNEL["Explicit host-local access<br/>or authorized SSH tunnel / proxy"]
+    HOME["Home network devices"]
+    VPN["VPN clients<br/>(OpenVPN · Instant Guard)"]
+    HAG["Home Assistant Green<br/>+ admin devices"]
+    LAB["Lab VLAN 50"]
+    FW{"SKYNET host firewall<br/>ufw + DOCKER-USER"}
+    MEDIA["Jellyfin · Open WebUI · WatchState<br/>(published containers)"]
+    EUFY["Eufy WebSocket bridge"]
+    LOCAL["Actual Budget · Gusto agent<br/>(loopback only)"]
+    TUNNEL["Host-local access or an<br/>authorized SSH tunnel"]
+    DROP["Dropped"]
 
-    USER --> LAN
-    LAN --> BIND
-    LAN --> WATCH
-    USER -.-> TUNNEL --> LOCAL
+    HOME --> FW
+    VPN --> FW
+    HAG --> FW
+    LAB --> FW
+    FW -->|"home + VPN"| MEDIA
+    FW -->|"HA Green + admin only"| EUFY
+    FW -->|"lab traffic"| DROP
+    HAG -.-> TUNNEL -.-> LOCAL
 ```
 
-**Access policy:** The home architecture intends internal-LAN and ASUS Instant Guard VPN access rather than deliberate Internet port forwarding. This document does **not** treat that design intent as an external firewall audit. Verify router/NAT rules, host firewall, app credentials and the actual listening interfaces independently.
+**Access policy:** Nothing on SKYNET is port-forwarded to the internet. Remote access is by VPN only: ASUS OpenVPN (admin laptop and Caleb's edge node), ASUS Instant Guard (phone and tablet), and later FortiGate IPsec after the rack upgrade.
+
+**Host firewall (live since Dec 6, 2026):** Docker publishes container ports through its own iptables rules, which bypass ufw. SKYNET therefore filters the published containers in the `DOCKER-USER` chain and everything else with ufw, for IPv4 and IPv6. One script previews a change, applies it, and rolls it back automatically after 5 minutes unless it is confirmed, so a bad rule can't lock the admin out.
+
+| Service | Allowed sources | Enforced by |
+|---|---|---|
+| Jellyfin, Open WebUI, WatchState | Home network and VPN | `DOCKER-USER` |
+| Eufy WebSocket bridge (no login of its own) | Home Assistant Green and the admin devices | `DOCKER-USER` |
+| Actual Budget, Gusto agent | Loopback only; reached on the host or through an SSH tunnel | Binding |
+| Containers calling host services (for example Open WebUI to the AI router) | Docker networks | ufw |
+| Lab VLAN 50 | Nothing. Lab traffic can't reach the home LAN, the VPN or any container | `DOCKER-USER` |
+
+The full source-by-source policy, with addresses and ports, is kept privately. The public design is in [Firewall Protections & Dissimilar Firewalls](../../04-Network-Infrastructure/Firewall-Security/README.md) and [Host Firewalls](../../04-Network-Infrastructure/Firewall-Security/02-Host-Firewalls.md).
 
 **Do not publish:** administrator credentials, cookies, auth tokens, bank account identifiers, private investor positions, raw container environment variables, or SSH keys. Keep public README examples generic when a concrete private address is not required.
 
@@ -471,6 +502,8 @@ Containers are replaceable; their persistent service state and host-mounted medi
 | Media staging | Immutable raw files and proof markers until PASS-gated import / accepted retention cleanup |
 
 **Do not invent bind-mount paths:** The supplied `docker ps` does not include container mounts, Compose files, Docker volume names or restart policy. Record those only after running the read-only inspection commands below. The media pipeline handoff identifies host `/mnt/media` as the authoritative library root and a Jellyfin `/media` mapping, but the current container mount should still be verified before a storage change.
+
+**Backup status (Jan 1, 2027):** Container configuration and app data are included in SKYNET's encrypted recovery archive (AES-256 GPG with a SHA-256 checksum). Video files are excluded because the discs can be ripped again. The first scripted archive (Dec 7, 2026) passed a checksum, a full test decrypt and a restore test. One archive is kept on the server's app-data SSD and refreshed monthly; a second copy lives on an offline SSD that is refreshed every other month and stored away from the network cabinet (first copy Dec 25, 2026). A per-container restore drill, starting with Actual Budget, has not been run yet. See [Host System: Backup and Recovery](../Host-System/README.md#backup-and-recovery).
 
 ### Recovery sequence (conceptual)
 
@@ -631,13 +664,13 @@ Replace placeholders after discovering a real service. Do not paste this directl
 | Ghostfolio runtime | `docker ps -a`, Compose inventory, application health and authenticated portfolio coverage | **Unverified / absent from running list** |
 | Ghostfolio relationship to Finance | Broker source and aggregator separation, receipt mapping, coverage, no trading permissions | **Architecture documented; integration unverified** |
 | Jellyfin and WatchState | App-level checks and media status integration | **Containers healthy; domain checks separate** |
-| Media end-to-end acceptance | Completed physical/remote acquisition → validation PASS → import → refresh | **Pending from prior media handoff** |
-| Eufy-to-HA availability | WebSocket bridge function and HA integration/entity freshness | **Container running; functional check needed** |
+| Media end-to-end acceptance | Completed physical/remote acquisition → validation PASS → import → refresh | **Proven Dec 30, 2026** for a local Blu-ray TV disc; Caleb's remote intake still partial ([Media Pipeline](../Jarvis/Subsystems/Media-Pipeline/README.md#3-status-and-acceptance)) |
+| Eufy-to-HA availability | WebSocket bridge function and HA integration/entity freshness | **Container running; limited to HA Green and admin devices since Dec 6; functional check needed** |
 | Alabama Power collection | Cron, one-shot image, logs, fallback status, source-as-of and HA latest statistic | **Cron/runtime and Gmail fallback verified Nov 8; portal failing; user confirms accurate historical data; latest individual source-as-of remains to verify** |
 | Alabama Power HA statistics publication | Confirm `app/gmail_ingest.py` sends `recorder/import_statistics`, and distinguish an external statistic from a normal sensor | **Code path verified Nov 8** — `alabama_power:daily_grid_usage` is a statistic ID; **Entity not found** in the entity selector is not a collector outage |
 | Open WebUI model/tool guards | Effective permissions, model routing and tool audit | **Container healthy; policy check needed** |
-| Network exposure | Host firewall, NAT, VPN, TLS/authentication and port-binding audit | **Partially documented; audit needed** |
-| Backups / restore | Actual bind mounts, persistent volumes, tested recovery | **Not supplied** |
+| Network exposure | Host firewall, NAT, VPN, TLS/authentication and port-binding audit | **Host audit Dec 5–6; ufw + `DOCKER-USER` live Dec 6, 2026.** No port forwarding; app-level TLS not yet reviewed ([Host Firewalls](../../04-Network-Infrastructure/Firewall-Security/02-Host-Firewalls.md)) |
+| Backups / restore | Actual bind mounts, persistent volumes, tested recovery | **Host archive verified and restore-tested Dec 7, 2026; offline copy Dec 25.** Per-container volume coverage and a container restore drill still to verify |
 
 **Discovery priority:** Verify Ghostfolio’s location and Gusto’s current status; for Alabama Power, verify **the latest Home Assistant statistic timestamp and source date** when a formal freshness SLA is needed, rather than searching for a permanent container or a nonexistent sensor entity. Capture private Compose/mount/restart-policy details separately. None of these checks requires disrupting working services.
 
@@ -648,13 +681,14 @@ Replace placeholders after discovering a real service. Do not paste this directl
 ### Repository navigation
 
 - [RDP / VM Infrastructure — master architecture](../README.md)
-- [Ubuntu host system](../Host-System/README.md)
+- [Ubuntu host system](../Host-System/README.md) · [Server hardening](../Host-System/README.md#server-hardening)
+- [Firewall Protections & Dissimilar Firewalls](../../04-Network-Infrastructure/Firewall-Security/README.md)
 - [KVM / virtualization](../Virtualization/README.md)
 - [JARVIS platform documentation](../Jarvis/)
-- [JARVIS Finance subsystem](../Subsystems/Jarvis_Finance/README.md)
-- [JARVIS Media Pipeline](../Subsystems/Media-Pipeline/README.md)
-- [Local Events Intelligence Board](../Subsystems/Local-Events/README.md)
-- [Home Assistant integration](../Subsystems/Home-Assistant-Integration/README.md)
+- [JARVIS Finance subsystem](../Jarvis/Subsystems/Jarvis_Finance/README.md)
+- [JARVIS Media Pipeline](../Jarvis/Subsystems/Media-Pipeline/README.md)
+- [Local Events Intelligence Board](../Jarvis/Subsystems/Local-Events/README.md)
+- [Home Assistant integration](../Jarvis/Subsystems/Home-Assistant-Integration/README.md)
 
 ### Permanent principles
 
@@ -669,4 +703,4 @@ Replace placeholders after discovering a real service. Do not paste this directl
 | **Preserve HA and VM stability** | AI work respects resource constraints, heat, maintenance windows and critical integrations |
 | **Private data stays private** | Store credentials, logs, portfolios, balances, precise local network details and tokens outside public documentation |
 
-**Long-term design:** SKYNET remains a coherent infrastructure platform not six unrelated containers and not six separate agent schedulers. Docker supplies durable tools; KVM supplies isolated operating systems; JARVIS supplies shared governance; Home Assistant supplies the automation and visualization surface.
+**Long-term design:** SKYNET remains a coherent infrastructure platform, not six unrelated containers and not six separate agent schedulers. Docker supplies durable tools; KVM supplies isolated operating systems; JARVIS supplies shared governance; Home Assistant supplies the automation and visualization surface.
