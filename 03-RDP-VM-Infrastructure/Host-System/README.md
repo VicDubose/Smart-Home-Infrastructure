@@ -26,7 +26,8 @@ Unlike a traditional desktop, the host is a **dedicated infrastructure node** bu
 12. [Health Checks](#health-checks)
 13. [Backup and Recovery](#backup-and-recovery)
 14. [Security Model](#security-model)
-15. [Stability Design](#stability-design)
+15. [Server Hardening](#server-hardening)
+16. [Stability Design](#stability-design)
 
 ---
 
@@ -92,7 +93,7 @@ This lets the system work as a **24/7 infrastructure platform** rather than a us
 | CPU | AMD Ryzen, 4 cores / 8 threads, all allocated to Ubuntu |
 | Memory | ~32 GB RAM |
 | Storage | 2 × 512 GB SSD + 1 TB HDD |
-| Network | Wired to the Cisco 2960-C on VLAN 10 (home), with a lab-side attachment for VLAN 50 (EVE-NG) |
+| Network | Wired to the Cisco Catalyst 3650 on a trunk carrying VLAN 10 (home) and VLAN 50 (EVE-NG lab). SKYNET works in both networks but never routes between them |
 
 ---
 
@@ -238,8 +239,9 @@ The host uses separate storage tiers so that one workload's disk activity can't 
 | Device | Mount | Holds |
 |---|---|---|
 | **Primary SSD** | `/` | Ubuntu OS, Docker runtime, system configuration |
-| **Secondary SSD** | `/mnt/appdata` | VM disk images (Windows ≈ 150 GB, EVE-NG ≈ 170 GB), application data, the JARVIS workspace |
-| **1 TB HDD** | `/mnt/media` | Jellyfin media library, bulk non-critical data, and the **`Server_Backup`** recovery archive |
+| **Secondary SSD** (NVMe in a USB enclosure) | `/mnt/appdata` | VM disk images (Windows ≈ 150 GB, EVE-NG ≈ 170 GB), application data, the JARVIS workspace, and the encrypted **recovery archive** |
+| **1 TB HDD** | `/mnt/media` | Jellyfin media library and other re-creatable data. No backups live here |
+| **Offline SSD** (not attached) | — | Second copy of the recovery archive, stored away from the network cabinet |
 
 ```mermaid
 flowchart LR
@@ -252,19 +254,21 @@ flowchart LR
         VM["VM disk images"]
         APP["App data"]
         JW["JARVIS workspace"]
+        BK["Recovery archive<br/>(encrypted)"]
     end
     subgraph HDD["1 TB HDD · /mnt/media"]
         MED["Jellyfin library"]
-        BK["Server_Backup<br/>(encrypted)"]
     end
-    APP -.->|"encrypted archive<br/>every 183 days"| BK
+    OFF["Offline SSD<br/>(stored away from the rack)"]
+    APP -->|"monthly encrypted archive"| BK
+    BK -.->|"copied every other month"| OFF
 ```
 
 This separation means:
 
 - VM disk I/O does not impact system services  
 - media streaming does not affect automation workloads  
-- the recovery backup lives on a **different physical drive** from the data it protects  
+- a second copy of the recovery backup is kept **offline**, off the server entirely  
 - performance stays predictable across all layers  
 
 `skynet-check` watches the free space on `/`, `/mnt/appdata`, and `/mnt/media`.
@@ -335,21 +339,92 @@ Expected exceptions are handled explicitly, not ignored. For example, ARM is exp
 
 ## Backup and Recovery
 
-- **One rolling recovery backup** of application data, configs, Compose files and scripts is kept as a **GPG-encrypted (AES-256)** archive with a `.sha256` checksum in `/mnt/media/Server_Backup`.
-- It is refreshed every **183 days**. The previous backup is deleted only after the new one passes its checksum and a test decrypt, so at least one good backup always exists.
-- `skynet-check` and `node-status` both report the backup's age and when the next one is due, and warn if it becomes overdue.
-- The automated 183-day job is being finalized; the current backup is already in place and monitored.
+`skynet-backup` builds the recovery archive: application data, configs, Compose files, scripts and the JARVIS workspace, packed and encrypted with **GPG (AES-256)** and paired with a **SHA-256** checksum. Video files are left out because the discs can be ripped again, which cut the JARVIS workspace in the archive from **114 GB to 2.3 GB**.
+
+| Copy | Where | Refresh | Why |
+|---|---|---|---|
+| **On-server** | App-data SSD | Monthly | Fast restore of a single file or service |
+| **Offline** | Separate SSD, unplugged and stored away from the network cabinet | Every other month | Survives a failed server, ransomware or a cabinet fire |
+| **Off-site** (planned) | Caleb's NAS, with Caleb's backups kept on mine in return | After the NAS upgrade | Survives losing the whole house |
+
+- A new archive replaces the old one only after it passes its checksum and a **full test decrypt**, so a good copy always exists.
+- **Verified, not assumed:** the first scripted archive (Dec 7, 2026: 4.2 GB, 96,896 files) passed the checksum, the full decrypt and a restore test in which a system file pulled from the archive matched the live copy. The first offline copy was made on Dec 25, 2026.
+- Backups moved **off the media HDD** on Dec 7 after it reported 872 reallocated sectors; that disk now holds only re-creatable media.
+- `skynet-check` and `node-status` report the backup's age and warn when it is overdue.
 - Home Assistant's configuration is backed up separately to GitHub.
 
 ---
 
 ## Security Model
 
-- **VPN-only access.** Cockpit, SSH, RDP, Jellyfin, EVE-NG and JARVIS dashboards are reached through ASUS Instant Guard. Nothing is port-forwarded to the internet.
-- **Local AI stays local.** Ollama listens on localhost only.
+- **VPN-only access.** Nothing is port-forwarded to the internet. Remote access is by ASUS OpenVPN (admin laptop and Caleb's edge node) or ASUS Instant Guard (phone and tablet).
+- **Host firewall.** ufw plus `DOCKER-USER` rules (live since Dec 6, 2026) allow each service only from named sources. See [Server Hardening](#server-hardening).
+- **Local AI stays local.** Ollama listens on localhost only; the JARVIS AI router in front of it is firewalled to the host, its containers, Home Assistant and the admin devices.
 - **Secrets stay out of the repo.** Service credentials are kept in protected environment files or **systemd encrypted credentials**, never in Git.
 - **Lab isolation.** The EVE-NG VM sits on VLAN 50; being attached to both VLANs doesn't mean the host routes between them.
 - **Containers and VMs are not automatic security boundaries.** Bridges, published ports and guest NICs are verified individually.
+
+---
+
+## Server Hardening
+
+In December 2026 SKYNET went through the same process as the HVAC and energy pipelines: **audit first, log what is objectively wrong, agree each fix, then change one thing at a time and re-check.**
+
+```mermaid
+flowchart LR
+    A["Read-only audit<br/>Dec 5 + Dec 6"] --> R["Findings register<br/>severity · evidence · fix"]
+    R --> B["Fresh, verified backup<br/>before any change"]
+    B --> F["Network exposure<br/>firewall · bindings"]
+    F --> AC["Access<br/>accounts · sudo · secrets"]
+    AC --> U["Updates + cleanup"]
+    U --> V["Re-run the audit<br/>mark Verified"]
+```
+
+**Rules for every change:** a tested backup exists first; firewall changes apply with a **5-minute automatic rollback** unless confirmed, so a bad rule can't lock me out; each finding moves **Open → Agreed → Fixed → Verified**; and anything I decide not to fix is recorded as an accepted risk with the reason.
+
+### Results
+
+| | Count |
+|---|---|
+| Findings from the two audits | **25** (5 high · 8 medium · 12 low) |
+| Fixed or verified | **21** |
+| In progress | **1** (Caleb's edge-node SSH access) |
+| Accepted risks, with a documented reason | **3** |
+| High-severity findings closed | **4 of 5** |
+
+```mermaid
+pie showData
+    title SKYNET hardening findings (Jan 1, 2027)
+    "Fixed" : 15
+    "Verified, no change needed" : 6
+    "In progress" : 1
+    "Accepted risk" : 3
+```
+
+### What changed
+
+| Area | Found | Done | Status |
+|---|---|---|---|
+| **Backups** (high) | Newest archive was from Aug 24, 2026, made by hand, with nothing scheduling it, on a disk showing wear | `skynet-backup` script; archive verified and restore-tested Dec 7; offline copy Dec 25 | ✅ Fixed |
+| **Host firewall** (high) | None. Every service was reachable from anything on the LAN, over IPv4 and IPv6 | ufw + `DOCKER-USER` default-deny with per-service source lists, managed by one script with preview, rollback and confirm | ✅ Fixed Dec 6 |
+| **Eufy bridge** (high) | The container had no login and was published to the whole network | Firewalled to Home Assistant Green and the admin devices, without touching the container (it is the oldest, most connected pipeline) | ✅ Fixed Dec 6 |
+| **Media disk health** (high) | The 1 TB HDD had **872 reallocated sectors** | Count watched: unchanged Dec 5 → Dec 7, nothing pending; backups moved off it; it keeps only media that can be re-ripped | ✅ Fixed |
+| **Caleb's edge node** (high) | Two of its SSH keys logged in to an account with admin rights | Agreed: log what each key really runs, then move them to a non-admin account limited to file drops in fixed folders and the AI service. The edge can drop files and pull media, but not change the server | 🟡 In progress |
+| **Lab isolation** (medium) | Docker needs IP forwarding on, so SKYNET could route lab traffic into the home LAN | `DOCKER-USER` drops forwarded traffic between the lab and home bridges in both directions | ✅ Fixed |
+| **Services listening everywhere** (medium) | The AI router, the Local Events dashboard and Cockpit answered on every interface | AI router firewalled (not rebound, so Open WebUI keeps working); dashboard bound to the home address; Cockpit limited to admin devices and the VPN | ✅ Fixed |
+| **Windows admin VM** (medium) | Bridged VM, so the host firewall never sees it; its RDP rules allowed any address | RDP limited to the home network and the two VPN pools in Windows Defender Firewall | ✅ Verified Dec 8 |
+| **App-data SSD** (medium) | USB enclosure hid its health data | Read through the enclosure: healthy, 0 % wear, 100 % spare | ✅ Verified |
+| **SSH options, fail2ban** (medium) | Defaults left more open than needed | Not changed by choice: the firewall already limits SSH to named admin devices and a rate-limited VPN rule | Accepted risk |
+| **Cleanup** (low) | 3.9 GB of journal logs, a dead sudo rule, a stray Ollama listen line, unused root-equivalent group membership, loose config permissions, idle Wi-Fi and modem services, 103 pending updates | Journal capped at **1 GB**, dead rule removed, line removed, group dropped, files set to owner-only, services disabled, updates installed | ✅ Fixed |
+| **Media drive permissions** (low) | NTFS mount shows every file as writable by all | Left as is: the ripping container writes as a different user | Accepted risk |
+
+> The full register, with the exact rules, addresses and commands, is kept privately. The firewall design is documented in [Host Firewalls](../../04-Network-Infrastructure/Firewall-Security/02-Host-Firewalls.md).
+
+### Still to do
+
+- Finish the Caleb edge-node key restriction (the last open high finding).
+- Move Caleb's link from OpenVPN to FortiGate IPsec with the rack upgrade.
+- Plan the Ubuntu 26.04 LTS upgrade for after the rack upgrade, not during hardening.
 
 ---
 
@@ -364,8 +439,9 @@ The host is designed to prevent common failure modes:
 | Lab experiments | Isolated VM on VLAN 50; production services untouched |
 | AI overheating the CPU | Thread ceiling, window gate, core split, thermal ladder |
 | Disk contention | Separate drives for system, VMs/app data, and media/backup |
-| Data loss | Encrypted recovery backup on a separate drive, plus HA config in Git |
+| Data loss | Verified, encrypted recovery archive on the server plus an offline copy, and HA config in Git |
 | Silent failures | `skynet-check` reports failed units, stopped containers, overdue backups |
+| A bad firewall change | Applied with a 5-minute automatic rollback unless confirmed |
 
 The result: automation keeps running, services recover automatically, and system behavior stays predictable.
 
