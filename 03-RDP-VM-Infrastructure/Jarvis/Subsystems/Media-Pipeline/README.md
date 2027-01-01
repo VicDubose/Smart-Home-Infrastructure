@@ -54,13 +54,13 @@ The **JARVIS Command** dashboard in Home Assistant is fed by the SKYNET exporter
 
 ### Command overview
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162559.png" alt="JARVIS Command overview: SKYNET health, disc pipeline, storage and Caleb edge node" width="650"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162559.png" alt="JARVIS Command overview: SKYNET health, disc pipeline, storage and Caleb edge node" width="850"/>
 </p>
 <p align="center"><em>The SKYNET gauges (CPU temperature, load, memory), the disc pipeline stages (Disc → Rip → Encode → Validate → Library), storage for all three drives with the 85 % import guard, held items, and Caleb's edge node.</em></p>
 
 ### Live media pipeline
 <p align="center">
-  <img src="Screenshots/Screenshot%202026-12-30%20162532.png" alt="Live media pipeline, where discs are waiting, validation results, intake lanes and Caleb incoming queue" width="650"/>
+  <img src="Screenshots/Screenshot%202026-12-30%20162532.png" alt="Live media pipeline, where discs are waiting, validation results, intake lanes and Caleb incoming queue" width="850"/>
 </p>
 <p align="center"><em>The OpenVPN tunnel → receiving → JARVIS (local AI, advisory) → processing → PASS-only import gate → Jellyfin. Also shown: queue and review counts, the three intake lanes, and Caleb's incoming queue.</em></p>
 
