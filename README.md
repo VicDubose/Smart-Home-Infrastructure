@@ -164,9 +164,7 @@ flowchart LR
 
 ## Results
 
-What has actually been measured so far, as of **January 1, 2027**. Projections are kept separate below, and the energy savings stay labelled as projections until the Powerwall automation runs live and a full year of bills exists.
-
-### Measured
+Measured results as of **January 1, 2027**. Each row links to the page that documents it.
 
 | Area | Result | When | Evidence |
 |---|---|---|---|
@@ -180,13 +178,6 @@ What has actually been measured so far, as of **January 1, 2027**. Projections a
 | **Media pipeline** | First fully unattended disc → Jellyfin run: 3 episodes, **2 h 27 min** from disc detected to validation PASS, **0** files overwritten | Dec 30, 2026 | [Media Pipeline](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md#3-status-and-acceptance) |
 | **Library repair** | Audio fingerprinting found an episode stored twice under two numbers and replaced the wrong copy from the disc automatically | Dec 31, 2026 | Same |
 | **Local Events** | The new data-quality gate removed **271** junk or stale rows on its first run, so the AI stopped spending time on them | Nov 2026 | [Local Events](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Local-Events/README.md#2-executive-status) |
-
-### Projected, not yet measured
-
-| Area | Projection | Why it is still a projection |
-|---|---|---|
-| Electric bill (house, HVAC and car) | **$65–97/month**, about **$2,950–4,250/yr** below a typical Alabama household's electricity, gas and gasoline | The Powerwall and solar are installed but the Layer 3 automation is still being built (through about March 2027). Measured bills will replace this once a full year exists |
-| Off-grid time | 15–17 hours a day | Depends on the same Layer 3 work |
 
 ---
 
