@@ -46,7 +46,7 @@ This upgrade:
 
 ---
 
-![SKYNET core rack front elevation](../Screenshots/core-rack.svg)
+![SKYNET core rack front elevation](../Screenshots/core-rack.svg?v=4)
 
 ---
 ## Before and after
@@ -382,14 +382,6 @@ UniFi Protect cannot be self-hosted, so the UniFi stack is split across two cons
 - The UNVR has no general internet path (one FortiGate rule allows its firmware updates), so Protect is viewed locally: from VLAN 10 through one FortiGate rule (UNVR only), and by SKYNET-CORE directly over its VLAN 40 leg. Remote viewing through Ubiquiti's cloud is off by design.
 - Until the UNVR arrives, only the UniFi OS Server VM exists.
 
---- | --- | --- | --- |
-| FortiAnalyzer VM | VLAN 10 | ~8 GB | Free trial license (3 devices, 1 GB/day of logs); collects logs from both FortiGates |
-| Windows VM | VLAN 10 only | 4–8 GB | Never bridged to IoT or Cameras |
-| UniFi OS Server VM | VLAN 10 | 2–4 GB | Network controller; the network keeps running if it is offline |
-| Host: automations, camera relay | VLANs 10, 20, 40 | Remainder | Host firewall per interface |
-
-**Target:** at least 32 GB RAM.
-
 ---
 
 ## Layer 0 safety design
@@ -543,7 +535,7 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 | FortiCare only (no FortiGuard bundle) | Firmware and support are what matter; IPS and web filtering are not used |
 | FortiAnalyzer on the free VM trial | Covers both FortiGates within its 3-device, 1 GB/day limits |
 | No rack UPS | Whole-home Powerwall backup |
-| 12U instead of 10U | Room for the UNVR directly under the switch, a full shelf zone, and 2U open for spare gear |
+| 12U instead of 10U | Room for the UNVR directly under the switch, a full shelf zone, and a 2U shelf for the two Blu-ray burners |
 | Pro Max 16 PoE instead of Pro Max 24 PoE | Eleven ports used at full build-out; the switch's 18 ports leave 7 spare, keep both 10G SFP+ ports and four 2.5G ports, and run fanless |
 | LACP on 1G ports 1–2 | The FortiGate is 1G; the 2.5G ports stay free for multi-gig devices |
 | Glass cabinet door | Etherlighting shows port VLAN and link status without opening the cabinet |
