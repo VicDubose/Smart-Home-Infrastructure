@@ -24,6 +24,23 @@ The system demonstrates real-world applications of:
 
 > **Documentation checkpoint:** January 1, 2027 (results, server hardening, backups and network details). Energy and cost figures were last re-checked against Alabama pricing on November 12, 2026 (see [Sources](#sources-for-cost-figures)).
 
+### Start here: best work
+
+Short on time? These pages show the project best, in this order.
+
+| # | Read | Why it matters |
+|---|---|---|
+| 1 | [Results](#results) | What has been measured so far, each row linked to its evidence |
+| 2 | [Server Hardening](03-RDP-VM-Infrastructure/Host-System/README.md#server-hardening) | A full audit → fix → verify cycle on the live server: 25 findings, 21 closed, host firewall with automatic rollback, restore-tested backups |
+| 3 | [Layer 0 Safety](02-Home-Assistant/01-Safety-Layer/README.md) | Life-safety automation for the dog and the plumbing: one shared burst engine, hard caps, verified commands, emergency cooling and heating |
+| 4 | [Comfort and HVAC](02-Home-Assistant/02-Comfort-and-HVAC/README.md) | Four-zone heat pump control with room-sensor compensation, mode authority and a weekly JARVIS review |
+| 5 | [Media Pipeline](03-RDP-VM-Infrastructure/Jarvis/Subsystems/Media-Pipeline/README.md) | Disc → validated → Jellyfin with no one touching it, behind a PASS gate |
+| 6 | [Firewall Protections](04-Network-Infrastructure/Firewall-Security/README.md) | Defense in depth across vendors, with version-controlled FortiGate templates that keep secrets out of the repo |
+| 7 | [Core Rack & Network Upgrade](04-Network-Infrastructure/Hardening_Upgrades/Readme.md) | The next phase: segmented four-VLAN design, port plan, numbered firewall rules and design decisions |
+| 8 | [Caleb Edge Node](04-Network-Infrastructure/Edge-Node/README.md) | A second site in Texas, built and run remotely from this one |
+
+What is running today and what is still planned is summarized in [Implemented vs Planned](#implemented-vs-planned).
+
 ---
 
 ## Core Engineering Objective
@@ -54,6 +71,7 @@ This repository documents the architecture, automation design, and infrastructur
 ---
 ## Table of Contents
 
+0. [Start here: best work](#start-here-best-work) · [Implemented vs Planned](#implemented-vs-planned)
 1. [How It All Works](#how-it-all-works) · [Results](#results)
 2. [Engineering Methodology](#engineering-methodology-sdlc-informed-design)
 3. [Project Areas](#project-areas) · [Explore the System](#explore-the-system) · [Technology Stack](#technology-stack)
@@ -1202,6 +1220,43 @@ Fill Days = System Reset Points
   Strategic resets to maintain system equilibrium
 
 This design allows the home to function as a **stable, scalable, and production-like infrastructure system**.
+
+---
+
+## Implemented vs Planned
+
+So reviewers can tell exactly what runs today and what is the next phase.
+
+### Implemented and running
+
+| Area | What runs today |
+|---|---|
+| Home Assistant | Home Assistant Green with modular YAML packages, kept in Git (HA-Home-Server repo) |
+| Layer 0 safety | Shared burst engine for the heaters, emergency cooling and heating, verified plug commands, leak alert to Apple Home |
+| HVAC | Four-zone Della control: mode authority, adaptive recovery, room-sensor compensation, seasonal targets, bedroom user control |
+| Apple Home front end | HomeKit Bridge, Siri, HomePod sound recognition, shared household access |
+| Security and alarm | Eufy alarm armed and disarmed by Apple Home presence, sirens at every camera and the HomeBase, urgent alerts |
+| SKYNET server | Ubuntu host with Docker services, Windows 11 admin VM, EVE-NG lab VM, health checks |
+| Server hardening | Audit register, host firewall (ufw + `DOCKER-USER`) with rollback, encrypted and restore-tested backups with an offline copy |
+| JARVIS | Local AI harness, weekly HVAC review, Finance, Local Events and the Media Pipeline |
+| Network today | ASUS ET12 mesh, Cisco 2960-C with VLAN 10 (home) and VLAN 50 (lab), VPN-only remote access |
+| Caleb edge site | Remote server, Home Assistant, Jellyfin and Local Events board in Texas, reached over VPN |
+
+### Planned: core rack and network upgrade (spring 2027)
+
+Designed in full in [Core Rack & Network Upgrade](04-Network-Infrastructure/Hardening_Upgrades/Readme.md). Built after the HVAC and energy hardening is finished.
+
+| Planned item | Status |
+|---|---|
+| 12U wall cabinet with PDU, patch panel and shelves | Designed; cabinet to buy |
+| FortiGate 60F as router on a stick, LACP port channel to the core | FortiGate owned; configuration templates written |
+| UniFi Pro Max 16 PoE core switch with a full port plan | Designed; switch to buy |
+| Four VLANs (Base, IoT, Guest, Cameras) with numbered FortiGate rules, every host on an access port | Designed |
+| Mac Studio AI server taking the medium and large models off SKYNET-CORE | Planned purchase this year |
+| FortiAnalyzer and UniFi OS Server VMs on SKYNET-CORE | Designed |
+| FortiGate-to-FortiGate IPsec tunnel to Caleb's site, replacing OpenVPN | Designed |
+| **End-device phase:** UniFi access points, UNVR and Protect cameras replacing Eufy, two remote cabinets | Later phase |
+| UGREEN NAS for media and backups | Later (probably not this year) |
 
 ---
 
