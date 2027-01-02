@@ -248,12 +248,13 @@ flowchart TB
 
 Always active. Never negotiates. Independent of presence, power mode, solar, and battery.
 
-- **Freeze protection:** laundry-area freeze heater
-- **Leak detection:** Z-Wave leak sensors
-- **Extreme cold safeguards**
-- **Power-failure recovery:** devices return to a safe, known state after an outage
+- **One shared burst engine** for the WSP, dog heater and laundry freeze heater: bounded bursts, a hard cap per 24 h, and each plug's own auto-off as a backstop
+- **Emergency cooling and heating:** every unit cools at 75 °F if the living area reaches 91 °F, or heats at 80 °F if it falls to 40 °F, then hands back to normal
+- **Verified commands:** every plug change is checked for state and power draw, logged, and alerted on failure
+- **Leak detection:** Z-Wave leak sensor in the wet wall → Apple Home critical alarm
+- **Power-failure recovery:** a plug that restores ON after an outage is adopted as a bounded burst
 
-✔ Test: simulate a temperature below 50 °F and confirm the freeze response.
+✔ Test: turn on Layer 0 test mode and confirm each cycle, cap and emergency in the logbook without switching a plug. See [Safety Layer](01-Safety-Layer/README.md).
 
 ### Layer 1 — Dog Baseline Protection
 

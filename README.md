@@ -910,7 +910,7 @@ Safety overrides cost. **Layer 0 always wins.**
 | Layer | Purpose | Key rules |
 |---|---|---|
 | **0 · Safety** (always on) | Protect the house regardless of occupancy, cost, or battery | Laundry freeze heater, leak sensors, extreme-cold logic, power-failure recovery, dog temperature limits |
-| **1 · Dog baseline** | Keep the dogs safe | Safe range 49–86 °F; living room eco band ≈ 64–78 °F; living room mini-split, dog heater, dog fan. Strict mode never overrides this. |
+| **1 · Dog baseline** | Keep the dogs safe | Safe range 49–86 °F; living room eco band ≈ 64–78 °F; living room mini-split, dog heater, emergency cooling and heating. Strict mode never overrides this. |
 | **2 · Human comfort** | Condition only occupied zones | Bedroom 1, Bedroom 2, Den. Away → bedrooms and den off. Bedrooms use adaptive recovery; den follows TV activity and mirrors the living room mode. |
 | **2.5 · Blinds** | Use sunlight and shade before loads run | Closed 5 PM–6 AM. Strict window: winter → open for passive heat; summer → closed to block heat. Minimal movement (battery-powered motors). |
 | **3 · Energy optimization** | Cost, grid interaction, battery, load coordination | Time engine, Powerwall governance, Tesla charge permission, load shedding |

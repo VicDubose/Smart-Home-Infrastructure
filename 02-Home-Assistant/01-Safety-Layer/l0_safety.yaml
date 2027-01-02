@@ -1,0 +1,624 @@
+#############################################################################
+# packages/l0_safety.yaml
+#
+# LAYER 0 — SAFETY LOADS (one shared burst engine)
+#
+# Replaces, at cutover (PR 2):
+#   kasa_load_shaving.yaml            (WSP whole-home assist heater)
+#   l0_dog_heater_cycled_safety.yaml  (dog heater)
+#   laundry_freeze_prevention.yaml    (Laundry freeze heater)
+#
+# HOW IT WORKS
+# - Every load runs the same pattern: when the sensor has been past the start
+#   threshold for start_delay minutes, run a burst (burst_min), then rest at
+#   least rest_min, then burst again while still needed.
+# - Heat is capped per window: the window opens with the first burst and lasts
+#   window_h hours; once cap_min of run time is used, the load stays off until
+#   the window expires. The next cold spell opens a new window.
+# - It stops early once the sensor has been past the stop threshold for
+#   stop_delay minutes.
+# - The engine checks every minute. Its state lives in helpers (no timers),
+#   so a restart or power cut never loses where a load is in its cycle.
+# - LIVE vs TEST: input_boolean.l0s_live. OFF (the default on first load) =
+#   TEST mode: the engine runs on a virtual plug and only logs what it WOULD
+#   do. The old packages stay in charge until cutover.
+# - LIVE extras: a plug found ON outside a burst (manual use, or the plug
+#   restoring ON after a power cut) is adopted as a bounded burst and counted
+#   against the cap; a plug switched OFF by hand mid-burst ends the burst
+#   (manual control wins: it then rests rest_min before resuming); every command is verified (state + watts)
+#   and each heater plug's own auto-off timer is held at its burst + 5 min (WSP 65, others 125).
+# - MANUAL BOOST (2026-12-19): a burst adopted from a manual turn-on is flagged
+#   (input_boolean.l0s_<id>_manual) and runs its full burst_min even if the room
+#   is already past the stop threshold. It still ends on manual off, the cap,
+#   or the load's manual_ceiling (WSP: room reaches 70F).
+# - MANUAL BOOST DAILY LIMIT (2026-12-19): each adopted manual boost counts in
+#   input_number.l0s_<id>_manual_count, reset at midnight. Once a load has used
+#   manual_max_per_day boosts (WSP: 2), any further hand turn-on that day is
+#   switched straight back off (reason manual_limit) and logged. Automatic
+#   bursts are not counted and are still governed by cap_min.
+#
+# All thresholds live in ONE place: the `loads:` list in the engine below.
+#############################################################################
+
+input_boolean:
+  l0s_live:
+    name: "L0 Safety LIVE (off = test mode)"
+    icon: mdi:shield-check
+  # on = the current burst was started by hand (adopted); ignores the stop threshold
+  l0s_wsp_manual: {name: "L0S WSP manual boost", icon: mdi:hand-back-right}
+  l0s_dog_heater_manual: {name: "L0S Dog Heater manual boost", icon: mdi:hand-back-right}
+  l0s_laundry_manual: {name: "L0S Laundry manual boost", icon: mdi:hand-back-right}
+  l0s_dehumidifier_manual: {name: "L0S Dehumidifier manual boost", icon: mdi:hand-back-right}
+
+input_select:
+  l0s_wsp_phase:
+    name: "L0S WSP phase"
+    options: [idle, "on", rest]
+  l0s_dog_heater_phase:
+    name: "L0S Dog Heater phase"
+    options: [idle, "on", rest]
+  l0s_laundry_phase:
+    name: "L0S Laundry phase"
+    options: [idle, "on", rest]
+  l0s_dehumidifier_phase:
+    name: "L0S Dehumidifier phase"
+    options: [idle, "on", rest]
+
+input_number:
+  l0s_wsp_used_min:
+    name: "L0S WSP minutes used this window"
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+    unit_of_measurement: min
+  l0s_dog_heater_used_min:
+    name: "L0S Dog Heater minutes used this window"
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+    unit_of_measurement: min
+  l0s_laundry_used_min:
+    name: "L0S Laundry minutes used this window"
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+    unit_of_measurement: min
+  l0s_dehumidifier_used_min:
+    name: "L0S Dehumidifier minutes used this window"
+    min: 0
+    max: 1440
+    step: 1
+    mode: box
+    unit_of_measurement: min
+
+  # manual boosts used today (reset 00:00 by l0s_manual_count_reset)
+  l0s_wsp_manual_count: {name: "L0S WSP manual boosts today", min: 0, max: 50, step: 1, mode: box}
+  l0s_dog_heater_manual_count: {name: "L0S Dog Heater manual boosts today", min: 0, max: 50, step: 1, mode: box}
+  l0s_laundry_manual_count: {name: "L0S Laundry manual boosts today", min: 0, max: 50, step: 1, mode: box}
+  l0s_dehumidifier_manual_count: {name: "L0S Dehumidifier manual boosts today", min: 0, max: 50, step: 1, mode: box}
+
+input_datetime:
+  l0s_wsp_window_start: {name: "L0S WSP window start", has_date: true, has_time: true}
+  l0s_wsp_phase_until: {name: "L0S WSP phase until", has_date: true, has_time: true}
+  l0s_wsp_burst_start: {name: "L0S WSP burst start", has_date: true, has_time: true}
+  l0s_wsp_cold_since: {name: "L0S WSP start-condition since", has_date: true, has_time: true}
+  l0s_wsp_warm_since: {name: "L0S WSP stop-condition since", has_date: true, has_time: true}
+  l0s_dog_heater_window_start: {name: "L0S Dog Heater window start", has_date: true, has_time: true}
+  l0s_dog_heater_phase_until: {name: "L0S Dog Heater phase until", has_date: true, has_time: true}
+  l0s_dog_heater_burst_start: {name: "L0S Dog Heater burst start", has_date: true, has_time: true}
+  l0s_dog_heater_cold_since: {name: "L0S Dog Heater start-condition since", has_date: true, has_time: true}
+  l0s_dog_heater_warm_since: {name: "L0S Dog Heater stop-condition since", has_date: true, has_time: true}
+  l0s_laundry_window_start: {name: "L0S Laundry window start", has_date: true, has_time: true}
+  l0s_laundry_phase_until: {name: "L0S Laundry phase until", has_date: true, has_time: true}
+  l0s_laundry_burst_start: {name: "L0S Laundry burst start", has_date: true, has_time: true}
+  l0s_laundry_cold_since: {name: "L0S Laundry start-condition since", has_date: true, has_time: true}
+  l0s_laundry_warm_since: {name: "L0S Laundry stop-condition since", has_date: true, has_time: true}
+  l0s_dehumidifier_window_start: {name: "L0S Dehumidifier window start", has_date: true, has_time: true}
+  l0s_dehumidifier_phase_until: {name: "L0S Dehumidifier phase until", has_date: true, has_time: true}
+  l0s_dehumidifier_burst_start: {name: "L0S Dehumidifier burst start", has_date: true, has_time: true}
+  l0s_dehumidifier_cold_since: {name: "L0S Dehumidifier start-condition since", has_date: true, has_time: true}
+  l0s_dehumidifier_warm_since: {name: "L0S Dehumidifier stop-condition since", has_date: true, has_time: true}
+
+#############################################################################
+# STATUS — one sensor for the dashboard and Jarvis
+#############################################################################
+template:
+  - sensor:
+      - name: "L0 Safety Status"
+        unique_id: l0s_status
+        icon: mdi:shield-check
+        state: "{{ 'live' if is_state('input_boolean.l0s_live', 'on') else 'test' }}"
+        attributes:
+          loads: >
+            {% set ns = namespace(out={}) %}
+            {% for id in ['wsp', 'dog_heater', 'laundry', 'dehumidifier'] %}
+              {% set ns.out = dict(ns.out, **{id: {
+                'phase': states('input_select.l0s_' ~ id ~ '_phase'),
+                'used_min': states('input_number.l0s_' ~ id ~ '_used_min') | int(0),
+                'window_start': states('input_datetime.l0s_' ~ id ~ '_window_start'),
+                'phase_until': states('input_datetime.l0s_' ~ id ~ '_phase_until')
+              }}) %}
+            {% endfor %}
+            {{ ns.out }}
+
+#############################################################################
+# SCRIPT — switch one plug, verify it, log it
+#############################################################################
+script:
+  l0s_switch:
+    alias: "L0 Safety - switch a plug (verified)"
+    mode: parallel
+    max: 10
+    fields:
+      load: {description: "Load name for the log"}
+      plug: {description: "switch entity"}
+      target: {description: "'on' or 'off'"}
+      reason: {description: "Why (for the log)"}
+      power_sensor: {description: "Power sensor (W), or '' if the plug has none"}
+      min_watts: {description: "Minimum watts expected when on"}
+    sequence:
+      - if:
+          - condition: state
+            entity_id: input_boolean.l0s_live
+            state: "off"
+        then:
+          - action: logbook.log
+            data:
+              name: "L0 Safety (TEST)"
+              message: "{{ load }}: would turn {{ target }} ({{ reason }})"
+              entity_id: "{{ plug }}"
+          - stop: "test mode"
+      - action: "switch.turn_{{ target }}"
+        target:
+          entity_id: "{{ plug }}"
+      - action: logbook.log
+        data:
+          name: "L0 Safety"
+          message: "{{ load }}: turned {{ target }} ({{ reason }})"
+          entity_id: "{{ plug }}"
+      # L0-27: did the plug actually change state?
+      - wait_template: "{{ is_state(plug, target) }}"
+        timeout: "00:00:30"
+      - if:
+          - condition: template
+            value_template: "{{ not wait.completed }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: "l0s_{{ plug }}_cmd"
+              title: "L0 Safety: command failed"
+              message: >
+                {{ load }}: {{ plug }} did not turn {{ target }} within 30 s
+                (state is {{ states(plug) }}). Check the plug.
+          - stop: "command not confirmed"
+      # L0-27: when ON, is the heater actually drawing power?
+      - if:
+          - condition: template
+            value_template: "{{ target == 'on' and power_sensor not in ['', none] }}"
+        then:
+          - delay: "00:01:00"
+          - if:
+              - condition: template
+                value_template: >
+                  {{ is_state(plug, 'on')
+                     and states(power_sensor) | float(0) < (min_watts | float(100)) }}
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "l0s_{{ plug }}_watts"
+                  title: "L0 Safety: no power draw"
+                  message: >
+                    {{ load }}: plug is ON but drawing {{ states(power_sensor) }} W
+                    (expected at least {{ min_watts }} W). The heater may be
+                    unplugged, switched off at its own control, or tripped.
+
+#############################################################################
+# AUTOMATIONS
+#############################################################################
+automation:
+
+  ###########################################################################
+  # ENGINE — every minute, every enabled load
+  ###########################################################################
+  - id: l0s_engine
+    alias: "L0 Safety - engine"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    variables:
+      # ---------------------------------------------------------------------
+      # THE ONE PLACE FOR LAYER 0 SETTINGS
+      #   mode: heat = start when BELOW start, stop when ABOVE stop
+      #         dry  = start when ABOVE start, stop when BELOW stop
+      #   start_delay / stop_delay: minutes the condition must hold
+      #   burst_min / rest_min: run length / minimum rest between runs
+      #   cap_min: max run minutes per window; window_h: window length
+      # ---------------------------------------------------------------------
+      loads:
+        - id: wsp
+          name: WSP
+          enabled: true
+          plug: switch.wsp
+          sensor: sensor.shelly_wave_h_t_sensor_air_temperature
+          mode: heat
+          start: 52
+          stop: 62
+          start_delay: 10
+          stop_delay: 10
+          burst_min: 60             # 1 h bursts (was 120 until 2026-12-19); manual turn-on is adopted as a 60-min burst too
+          rest_min: 60
+          cap_min: 360
+          window_h: 24
+          manual_max_per_day: 2     # hand turn-ons honoured per calendar day; more are switched off
+          manual_ceiling: 70        # a manual boost ignores 'stop' but ends if the room (shelly_wave_h_t air temp) reaches 70F
+          power_sensor: sensor.living_room_space_defrost_heater_current_consumption
+          min_watts: 100
+        - id: dog_heater
+          name: Dog Heater
+          enabled: true
+          plug: switch.power_monitor
+          sensor: sensor.shelly_wave_h_t_sensor_air_temperature
+          mode: heat
+          start: 52
+          stop: 59.5
+          start_delay: 10
+          stop_delay: 10
+          burst_min: 120
+          rest_min: 60
+          cap_min: 720
+          window_h: 24
+          power_sensor: sensor.power_monitor_current_consumption
+          min_watts: 100
+        - id: laundry
+          name: Laundry Heater
+          enabled: true
+          plug: switch.eletric_fence
+          sensor: sensor.shelly_wave_h_t_sensor_lr_air_temperature
+          mode: heat
+          start: 50.5
+          stop: 60
+          start_delay: 10
+          stop_delay: 5
+          burst_min: 120
+          rest_min: 120
+          cap_min: 360
+          window_h: 24
+          power_sensor: sensor.eletric_fence_current_consumption
+          min_watts: 100
+        - id: dehumidifier
+          name: Laundry Dehumidifier
+          enabled: false            # L0-24: enable once the plug is installed
+          plug: switch.laundry_dehumidifier_TBD
+          sensor: sensor.shelly_wave_h_t_sensor_lr_humidity
+          mode: dry
+          start: 65                 # placeholder — set when installed
+          stop: 55                  # placeholder — set when installed
+          start_delay: 10
+          stop_delay: 10
+          burst_min: 120
+          rest_min: 60
+          cap_min: 480              # 6–8 h band per 24 h
+          window_h: 24
+          power_sensor: ""
+          min_watts: 0
+    actions:
+      - repeat:
+          for_each: "{{ loads | selectattr('enabled') | list }}"
+          sequence:
+            - variables:
+                L: "{{ repeat.item }}"
+                h: "{{ 'l0s_' ~ repeat.item.id }}"
+                now_ts: "{{ now().timestamp() | int }}"
+                live: "{{ is_state('input_boolean.l0s_live', 'on') }}"
+                raw: "{{ states(repeat.item.sensor) }}"
+                valid: "{{ is_number(raw) }}"
+                tv: "{{ raw | float(0) }}"
+                phase: "{{ states('input_select.' ~ h ~ '_phase') }}"
+                manual: "{{ is_state('input_boolean.' ~ h ~ '_manual', 'on') }}"
+                mcount: "{{ states('input_number.' ~ h ~ '_manual_count') | float(0) }}"
+                mlimit_ok: "{{ mcount < (L.manual_max_per_day | default(99)) }}"
+                used: "{{ states('input_number.' ~ h ~ '_used_min') | float(0) }}"
+                # timestamps; anything before 1971 counts as "not set"
+                until_ts: "{{ state_attr('input_datetime.' ~ h ~ '_phase_until', 'timestamp') | float(0) }}"
+                burst_ts: "{{ state_attr('input_datetime.' ~ h ~ '_burst_start', 'timestamp') | float(0) }}"
+                window_ts: "{{ state_attr('input_datetime.' ~ h ~ '_window_start', 'timestamp') | float(0) }}"
+                cold_ts: "{{ state_attr('input_datetime.' ~ h ~ '_cold_since', 'timestamp') | float(0) }}"
+                warm_ts: "{{ state_attr('input_datetime.' ~ h ~ '_warm_since', 'timestamp') | float(0) }}"
+            - variables:
+                set_floor: 31536000
+                cold_now: >
+                  {{ valid and ((tv < L.start) if L.mode == 'heat' else (tv > L.start)) }}
+                warm_now: >
+                  {{ valid and ((tv > L.stop) if L.mode == 'heat' else (tv < L.stop)) }}
+                need: >
+                  {{ cold_now and cold_ts > 31536000 and (now_ts - cold_ts) >= L.start_delay * 60 }}
+                warm: >
+                  {{ warm_now and warm_ts > 31536000 and (now_ts - warm_ts) >= L.stop_delay * 60 }}
+                window_open: >
+                  {{ window_ts > 31536000 and (now_ts - window_ts) < L.window_h * 3600 }}
+                used_eff: "{{ used if window_open else 0 }}"
+                elapsed: >
+                  {{ ((now_ts - burst_ts) / 60) | round(1) if (phase == 'on' and burst_ts > 31536000) else 0 }}
+                plug_on: "{{ is_state(L.plug, 'on') if live else phase == 'on' }}"
+                switch_data:
+                  load: "{{ L.name }}"
+                  plug: "{{ L.plug }}"
+                  power_sensor: "{{ L.power_sensor }}"
+                  min_watts: "{{ L.min_watts }}"
+
+            # --- debounce bookkeeping (start / stop conditions held for N min)
+            - if: "{{ cold_now and cold_ts <= set_floor }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_cold_since' }}"}
+                  data: {timestamp: "{{ now_ts }}"}
+            - if: "{{ not cold_now and cold_ts > set_floor }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_cold_since' }}"}
+                  data: {timestamp: 0}
+            - if: "{{ warm_now and warm_ts <= set_floor }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_warm_since' }}"}
+                  data: {timestamp: "{{ now_ts }}"}
+            - if: "{{ not warm_now and warm_ts > set_floor }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_warm_since' }}"}
+                  data: {timestamp: 0}
+
+            # --- window expired (and not mid-burst) -> reset the cap
+            - if: "{{ window_ts > set_floor and not window_open and phase != 'on' }}"
+              then:
+                - action: input_datetime.set_datetime
+                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_window_start' }}"}
+                  data: {timestamp: 0}
+                - action: input_number.set_value
+                  target: {entity_id: "{{ 'input_number.' ~ h ~ '_used_min' }}"}
+                  data: {value: 0}
+                - action: logbook.log
+                  data:
+                    name: "L0 Safety"
+                    message: "{{ L.name }}: {{ L.window_h }} h window ended, cap reset"
+
+            # --- state machine
+            - choose:
+
+                # ===== ON: end the burst? =====
+                - conditions: "{{ phase == 'on' }}"
+                  sequence:
+                    - variables:
+                        reason: >
+                          {% if live and not is_state(L.plug, 'on') %}manual_off
+                          {% elif manual and L.mode == 'heat' and valid and tv >= (L.manual_ceiling | default(999)) %}manual_ceiling
+                          {% elif warm and not manual %}stop_threshold
+                          {% elif used_eff + elapsed >= L.cap_min %}cap_reached
+                          {% elif now_ts >= until_ts %}burst_complete
+                          {% else %}none{% endif %}
+                    - if: "{{ reason != 'none' }}"
+                      then:
+                        - if: "{{ reason != 'manual_off' }}"
+                          then:
+                            - action: script.turn_on
+                              target: {entity_id: script.l0s_switch}
+                              data:
+                                variables: "{{ dict(switch_data, target='off', reason=reason) }}"
+                        - action: input_boolean.turn_off
+                          target: {entity_id: "{{ 'input_boolean.' ~ h ~ '_manual' }}"}
+                        - action: input_number.set_value
+                          target: {entity_id: "{{ 'input_number.' ~ h ~ '_used_min' }}"}
+                          data: {value: "{{ [used_eff + elapsed, 1440] | min | round(0) }}"}
+                        - action: input_select.select_option
+                          target: {entity_id: "{{ 'input_select.' ~ h ~ '_phase' }}"}
+                          data: {option: "{{ 'rest' if reason in ['burst_complete', 'manual_off'] else 'idle' }}"}
+                        - action: input_datetime.set_datetime
+                          target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_phase_until' }}"}
+                          data: {timestamp: "{{ now_ts + L.rest_min * 60 if reason in ['burst_complete', 'manual_off'] else 0 }}"}
+                        - action: logbook.log
+                          data:
+                            name: "{{ 'L0 Safety' if live else 'L0 Safety (TEST)' }}"
+                            message: >
+                              {{ L.name }}: burst ended ({{ reason }}) after {{ elapsed }} min;
+                              {{ ([used_eff + elapsed, 1440] | min) | round(0) }} of {{ L.cap_min }} min used this window
+
+                # ===== REST: plug turned on by hand, or rest over =====
+                - conditions: "{{ phase == 'rest' }}"
+                  sequence:
+                    - choose:
+                        - conditions: "{{ live and is_state(L.plug, 'on') }}"
+                          sequence:
+                            - variables:
+                                adopt_ok: "{{ used_eff < L.cap_min and mlimit_ok }}"
+                            - if: "{{ adopt_ok }}"
+                              then:
+                                - action: input_select.select_option
+                                  target: {entity_id: "{{ 'input_select.' ~ h ~ '_phase' }}"}
+                                  data: {option: "on"}
+                                - action: input_datetime.set_datetime
+                                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_burst_start' }}"}
+                                  data: {timestamp: "{{ now_ts }}"}
+                                - action: input_datetime.set_datetime
+                                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_phase_until' }}"}
+                                  data: {timestamp: "{{ now_ts + ([L.burst_min, L.cap_min - used_eff] | min) * 60 }}"}
+                                - action: input_number.set_value
+                                  target: {entity_id: "{{ 'input_number.' ~ h ~ '_manual_count' }}"}
+                                  data: {value: "{{ mcount + 1 }}"}
+                                - action: input_boolean.turn_on
+                                  target: {entity_id: "{{ 'input_boolean.' ~ h ~ '_manual' }}"}
+                                - action: logbook.log
+                                  data:
+                                    name: "L0 Safety"
+                                    message: "{{ L.name }}: turned on during rest; adopted as a bounded burst (manual boost: full {{ L.burst_min }} min)"
+                              else:
+                                - action: script.turn_on
+                                  target: {entity_id: script.l0s_switch}
+                                  data:
+                                    variables: "{{ dict(switch_data, target='off', reason=('cap_reached' if used_eff >= L.cap_min else 'manual_limit')) }}"
+                                - action: logbook.log
+                                  data:
+                                    name: "L0 Safety"
+                                    message: >
+                                      {{ L.name }}: manual turn-on refused
+                                      ({{ 'cap reached' if used_eff >= L.cap_min else 'daily manual limit ' ~ (mcount | int) ~ ' of ' ~ L.manual_max_per_day ~ ' used' }})
+                        - conditions: "{{ now_ts >= until_ts }}"
+                          sequence:
+                            - action: input_select.select_option
+                              target: {entity_id: "{{ 'input_select.' ~ h ~ '_phase' }}"}
+                              data: {option: idle}
+
+                # ===== IDLE: adopt a plug that is on, or start a burst =====
+                - conditions: "{{ phase not in ['on', 'rest'] }}"
+                  sequence:
+                    - choose:
+                        # plug is ON but the engine didn't start it
+                        # (manual use, or the plug restored ON after an outage)
+                        - conditions: "{{ live and is_state(L.plug, 'on') }}"
+                          sequence:
+                            - if: "{{ used_eff < L.cap_min and mlimit_ok }}"
+                              then:
+                                - if: "{{ not window_open }}"
+                                  then:
+                                    - action: input_datetime.set_datetime
+                                      target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_window_start' }}"}
+                                      data: {timestamp: "{{ now_ts }}"}
+                                    - action: input_number.set_value
+                                      target: {entity_id: "{{ 'input_number.' ~ h ~ '_used_min' }}"}
+                                      data: {value: 0}
+                                - action: input_select.select_option
+                                  target: {entity_id: "{{ 'input_select.' ~ h ~ '_phase' }}"}
+                                  data: {option: "on"}
+                                - action: input_datetime.set_datetime
+                                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_burst_start' }}"}
+                                  data: {timestamp: "{{ now_ts }}"}
+                                - action: input_datetime.set_datetime
+                                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_phase_until' }}"}
+                                  data: {timestamp: "{{ now_ts + ([L.burst_min, L.cap_min - used_eff] | min) * 60 }}"}
+                                - action: input_number.set_value
+                                  target: {entity_id: "{{ 'input_number.' ~ h ~ '_manual_count' }}"}
+                                  data: {value: "{{ mcount + 1 }}"}
+                                - action: input_boolean.turn_on
+                                  target: {entity_id: "{{ 'input_boolean.' ~ h ~ '_manual' }}"}
+                                - action: logbook.log
+                                  data:
+                                    name: "L0 Safety"
+                                    message: "{{ L.name }}: found ON outside a burst; adopted as a bounded burst (manual boost: full {{ L.burst_min }} min)"
+                              else:
+                                - action: script.turn_on
+                                  target: {entity_id: script.l0s_switch}
+                                  data:
+                                    variables: "{{ dict(switch_data, target='off', reason=('cap_reached' if used_eff >= L.cap_min else 'manual_limit')) }}"
+                                - action: logbook.log
+                                  data:
+                                    name: "L0 Safety"
+                                    message: >
+                                      {{ L.name }}: manual turn-on refused
+                                      ({{ 'cap reached' if used_eff >= L.cap_min else 'daily manual limit ' ~ (mcount | int) ~ ' of ' ~ L.manual_max_per_day ~ ' used' }})
+
+                        # start condition held long enough -> new burst
+                        - conditions: "{{ need and not warm and used_eff < L.cap_min }}"
+                          sequence:
+                            - if: "{{ not window_open }}"
+                              then:
+                                - action: input_datetime.set_datetime
+                                  target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_window_start' }}"}
+                                  data: {timestamp: "{{ now_ts }}"}
+                                - action: input_number.set_value
+                                  target: {entity_id: "{{ 'input_number.' ~ h ~ '_used_min' }}"}
+                                  data: {value: 0}
+                            - action: input_select.select_option
+                              target: {entity_id: "{{ 'input_select.' ~ h ~ '_phase' }}"}
+                              data: {option: "on"}
+                            - action: input_datetime.set_datetime
+                              target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_burst_start' }}"}
+                              data: {timestamp: "{{ now_ts }}"}
+                            - action: input_datetime.set_datetime
+                              target: {entity_id: "{{ 'input_datetime.' ~ h ~ '_phase_until' }}"}
+                              data: {timestamp: "{{ now_ts + ([L.burst_min, L.cap_min - used_eff] | min) * 60 }}"}
+                            - action: input_boolean.turn_off
+                              target: {entity_id: "{{ 'input_boolean.' ~ h ~ '_manual' }}"}
+                            - action: script.turn_on
+                              target: {entity_id: script.l0s_switch}
+                              data:
+                                variables: "{{ dict(switch_data, target='on', reason='start_threshold') }}"
+
+  ###########################################################################
+  # Manual boost counters reset at midnight
+  ###########################################################################
+  - id: l0s_manual_count_reset
+    alias: "L0 Safety - reset manual boost counters"
+    mode: single
+    triggers:
+      - trigger: time
+        at: "00:00:00"
+    actions:
+      - action: input_number.set_value
+        target:
+          entity_id:
+            - input_number.l0s_wsp_manual_count
+            - input_number.l0s_dog_heater_manual_count
+            - input_number.l0s_laundry_manual_count
+            - input_number.l0s_dehumidifier_manual_count
+        data: {value: 0}
+
+  ###########################################################################
+  # L0-38 — hold each heater plug's own auto-off timer at its burst + 5 min (WSP 65, dog + laundry 125)
+  # (runs only when LIVE; skips any plug whose unit isn't minutes)
+  ###########################################################################
+  - id: l0s_plug_auto_off_enforce
+    alias: "L0 Safety - enforce plug auto-off timers"
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time
+        at: "03:17:00"
+      - trigger: state
+        entity_id: input_boolean.l0s_live
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.l0s_live
+        state: "on"
+    actions:
+      - delay: "00:02:00"
+      - repeat:
+          for_each:
+            # minutes = the load's burst + 5 min margin (plug-side backstop if HA stops responding)
+            - {name: WSP, number: number.living_room_space_defrost_heater_turn_off_in, switch: switch.living_room_space_defrost_heater_auto_off_enabled, minutes: 65}
+            - {name: Dog Heater, number: number.power_monitor_turn_off_in, switch: switch.power_monitor_auto_off_enabled, minutes: 125}
+            - {name: Laundry Heater, number: number.eletric_fence_turn_off_in, switch: switch.eletric_fence_auto_off_enabled, minutes: 125}
+          sequence:
+            # TP-Link reports no unit on these EP25 timers (value 120 = Kasa's
+            # 120-minute default; the Kasa auto-off is set in minutes) and a raw
+            # max of 65536, so the old "max <= 1440" test refused every plug
+            # (fixed 2026-12-19). Accept 'min'/'minutes' or no unit; refuse an
+            # explicit seconds unit.
+            - variables:
+                unit: "{{ state_attr(repeat.item.number, 'unit_of_measurement') }}"
+                maxv: "{{ state_attr(repeat.item.number, 'max') | float(0) }}"
+                minutes_ok: >
+                  {{ unit in ['min', 'minutes'] or (unit in [none, ''] and maxv >= repeat.item.minutes) }}
+            - if: "{{ not minutes_ok }}"
+              then:
+                - action: logbook.log
+                  data:
+                    name: "L0 Safety"
+                    message: >
+                      {{ repeat.item.name }}: plug auto-off NOT set (unit '{{ unit }}',
+                      max {{ maxv }}); expected minutes
+              else:
+                - if: "{{ states(repeat.item.number) | float(0) != repeat.item.minutes | float(125) }}"
+                  then:
+                    - action: number.set_value
+                      target: {entity_id: "{{ repeat.item.number }}"}
+                      data: {value: "{{ repeat.item.minutes | int(125) }}"}
+                - if: "{{ not is_state(repeat.item.switch, 'on') }}"
+                  then:
+                    - action: switch.turn_on
+                      target: {entity_id: "{{ repeat.item.switch }}"}

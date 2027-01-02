@@ -25,7 +25,9 @@
 # and when the plug switches BACK to its primary job (pump) on Jan 2.
 #
 # Safety: in Christmas season the pump is unplugged, so if the Den AC
-# runs in a cooling mode for 5 min you get an urgent notice.
+# runs in a cooling mode (cool / dry / auto / heat_cool) for 5 min you get an
+# urgent notice, and after 1 hour HA turns the Den AC OFF and alerts again
+# (added 2026-12-23).
 #############################################
 
 input_boolean:
@@ -219,7 +221,7 @@ automation:
     triggers:
       - trigger: state
         entity_id: climate.air_conditioner_4
-        to: ["cool", "dry"]
+        to: ["cool", "dry", "auto", "heat_cool"]
         for: "00:05:00"
     conditions:
       - condition: state
@@ -234,6 +236,53 @@ automation:
             The Den AC has been in {{ states('climate.air_conditioner_4') }} for 5 minutes,
             but the Den plug is set up for Christmas lights, so the condensate pump
             isn't running. Switch the Den to heat or off, or plug the pump back in.
+            If it is still cooling after 1 hour, HA will turn the Den AC off.
+      # Apple Home pulse (from Layer 3 l3_00; skipped if not installed)
+      - if: "{{ states('input_boolean.ah_alert_energy_urgent') in ['on', 'off'] }}"
+        then:
+          - action: input_boolean.turn_on
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }
+          - delay: "00:00:10"
+          - action: input_boolean.turn_off
+            target: { entity_id: input_boolean.ah_alert_energy_urgent }
+
+  # 2026-12-23: 1 hour cooling with the pump unplugged -> Den AC OFF + alert
+  - id: den_plug_xmas_cooling_shutoff
+    alias: "Den Plug - Cooling 1 h While Pump Unplugged (Den AC OFF)"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: climate.air_conditioner_4
+        to: ["cool", "dry", "auto", "heat_cool"]
+        for: "01:00:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.den_plug_christmas_season
+        state: "on"
+      # L0 emergency decides which units run
+      - condition: state
+        entity_id: binary_sensor.l0_emergency_active
+        state: "off"
+    actions:
+      - variables:
+          was_mode: "{{ states('climate.air_conditioner_4') }}"
+          was_set: "{{ state_attr('climate.air_conditioner_4', 'temperature') }}"
+      - action: climate.turn_off
+        target: { entity_id: climate.air_conditioner_4 }
+      - action: persistent_notification.create
+        data:
+          notification_id: den_plug_pump_shutoff
+          title: "Den AC turned OFF (cooling 1 h, pump unplugged)"
+          message: >
+            The Den AC was in {{ was_mode }} at {{ was_set }}°F for 1 hour while the Den plug
+            is on Christmas lights (condensate pump unplugged), so HA turned it off at
+            {{ now().strftime('%-I:%M %p') }} to prevent overflow. Use heat, or plug the pump back in.
+            Tip: the remote sends its own saved mode with every button press; if it is
+            still set to cool, set it to heat.
+      - action: logbook.log
+        data:
+          name: "Den Plug"
+          message: "Den AC off after 1 h in {{ was_mode }} with the pump unplugged (Christmas season)."
       # Apple Home pulse (from Layer 3 l3_00; skipped if not installed)
       - if: "{{ states('input_boolean.ah_alert_energy_urgent') in ['on', 'off'] }}"
         then:

@@ -92,7 +92,8 @@ flowchart LR
 | **Nov 1 – Jan 1** | Outdoor Christmas lights | On 30 min before sunset (not before 3 PM) · off at 10 PM · max 6 h · never in peak |
 
 - HA sends reminders to swap what's plugged in on **Nov 1** and **Jan 2**.
-- If the den AC cools during Christmas season, you get a warning, because the pump is unplugged.
+- If the den AC cools during Christmas season, you get an urgent warning, because the pump is unplugged. If it is still cooling after 1 hour, HA turns the den AC off and alerts again.
+- The automation lives with the HVAC code, because the pump is the plug's main job for ten months of the year: [`den_plug_pump_xmas.yaml`](../02-Comfort-and-HVAC/den_plug_pump_xmas.yaml).
 
 ---
 
@@ -101,7 +102,7 @@ flowchart LR
 | File | Role |
 |---|---|
 | `l3_05_load_shaving.yaml` | Washer / dryer / dishwasher rules, no-stacking, grid cap, health alerts |
-| `den_plug_pump_xmas.yaml` | Den plug: condensate pump + Christmas lights timer |
+| [`den_plug_pump_xmas.yaml`](../02-Comfort-and-HVAC/den_plug_pump_xmas.yaml) (in the HVAC folder) | Den plug: condensate pump + Christmas lights timer |
 
 Retired Dec 2026 (replaced by `l3_05`): `washer_smartthings_admin.yaml`,
 `laundry_time_windows.yaml`, `dishwasher_cheap_enforcement.yaml`.

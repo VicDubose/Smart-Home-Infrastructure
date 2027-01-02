@@ -1,0 +1,284 @@
+#############################################################################
+# packages/l0_emergency.yaml
+#
+# LAYER 0 — EMERGENCY COOLING / HEATING (L0-25, L0-29, L0-32)
+#
+# Sensor: CA Shelly (sensor.shelly_wave_h_t_sensor_air_temperature),
+# the middle-of-home reading over the dog area.
+#
+# COOLING (L0-25): CA >= 91°F for 5 min -> all units COOL at 75°F,
+#   held until CA <= 82°F for 10 min.
+# HEATING (L0-29): CA <= 40°F for 5 min -> all units HEAT at 80°F,
+#   held until CA >= 60°F for 10 min.
+# REDUCED: if power mode is STRICT and the house is away, only the Living
+#   Room and Den run; the bedrooms are turned off.
+# MANUAL: script.l0e_start (the dashboard's "All AC Units" button) starts
+#   an emergency by hand; it ends with script.l0e_end, or automatically once
+#   the end condition holds and it has run at least 60 min.
+# RETURN TO NORMAL (L0-32): every unit's mode and target are snapshotted at
+#   the start and restored at the end; bedrooms are turned off if the house
+#   is away; the mode authority goes back to the raw rules (no manual hold).
+#
+# NO FIGHTING: while an emergency is LIVE, the SmartRec zone targets read
+#   75/80 at the source, the mode authority reports cool/heat, and the
+#   bedroom/Den away-off automations stand down.
+#
+# TEST MODE: input_boolean.l0e_live OFF (the default on first load) = the
+#   state machine runs and logs what it WOULD do; no unit is touched and
+#   nothing else in the system changes behavior.
+#############################################################################
+
+input_boolean:
+  l0e_live:
+    name: "L0 Emergency LIVE (off = test mode)"
+    icon: mdi:alarm-light
+  l0e_manual:
+    name: "L0 Emergency started by hand"
+    icon: mdi:hand-back-right
+
+input_select:
+  l0e_state:
+    name: "L0 Emergency state"
+    options: [normal, cooling, heating]
+    icon: mdi:alarm-light
+
+input_datetime:
+  l0e_started:
+    name: "L0 Emergency started"
+    has_date: true
+    has_time: true
+
+template:
+  - binary_sensor:
+      # The one flag the rest of the system reads: TRUE only when LIVE and active
+      - name: "L0 Emergency Active"
+        unique_id: l0e_active
+        icon: mdi:alarm-light
+        state: >
+          {{ is_state('input_boolean.l0e_live', 'on')
+             and states('input_select.l0e_state') in ['cooling', 'heating'] }}
+        attributes:
+          kind: "{{ states('input_select.l0e_state') }}"
+  - sensor:
+      - name: "L0 Emergency Status"
+        unique_id: l0e_status
+        icon: mdi:alarm-light
+        state: >
+          {% set s = states('input_select.l0e_state') %}
+          {{ s if is_state('input_boolean.l0e_live', 'on') else s ~ ' (test)' }}
+        attributes:
+          live: "{{ is_state('input_boolean.l0e_live', 'on') }}"
+          manual: "{{ is_state('input_boolean.l0e_manual', 'on') }}"
+          started: "{{ states('input_datetime.l0e_started') }}"
+          reduced: >
+            {{ is_state('sensor.ap_current_power_mode', 'STRICT')
+               and is_state('binary_sensor.house_occupied_stable', 'off') }}
+          ca_temp: "{{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}"
+
+script:
+  ###########################################################################
+  # START an emergency (auto or manual)
+  ###########################################################################
+  l0e_start:
+    alias: "L0 Emergency - start"
+    mode: single
+    fields:
+      kind: {description: "cool or heat", example: cool}
+      reason: {description: "why (for the log)"}
+      manual: {description: "true when started by hand", example: false}
+    sequence:
+      - variables:
+          k: "{{ kind | default('cool') }}"
+          is_manual: "{{ manual | default(false) | bool }}"
+          live: "{{ is_state('input_boolean.l0e_live', 'on') }}"
+          target_f: "{{ 75 if (kind | default('cool')) == 'cool' else 80 }}"
+          reduced: >
+            {{ is_state('sensor.ap_current_power_mode', 'STRICT')
+               and is_state('binary_sensor.house_occupied_stable', 'off') }}
+          run_units: >
+            {{ ['climate.air_conditioner_2', 'climate.air_conditioner_4'] if reduced
+               else ['climate.air_conditioner_2', 'climate.air_conditioner_3',
+                     'climate.air_conditioner', 'climate.air_conditioner_4'] }}
+          off_units: >
+            {{ ['climate.air_conditioner_3', 'climate.air_conditioner'] if reduced else [] }}
+      - condition: template
+        value_template: "{{ is_state('input_select.l0e_state', 'normal') and k in ['cool', 'heat'] }}"
+      # L0-32: snapshot every unit before touching anything (LIVE only)
+      - if: "{{ live }}"
+        then:
+          - action: scene.create
+            data:
+              scene_id: l0e_snapshot
+              snapshot_entities:
+                - climate.air_conditioner_2
+                - climate.air_conditioner_3
+                - climate.air_conditioner
+                - climate.air_conditioner_4
+      - action: input_select.select_option
+        target: {entity_id: input_select.l0e_state}
+        data: {option: "{{ 'cooling' if k == 'cool' else 'heating' }}"}
+      - action: input_datetime.set_datetime
+        target: {entity_id: input_datetime.l0e_started}
+        data: {timestamp: "{{ now().timestamp() | int }}"}
+      - action: "input_boolean.turn_{{ 'on' if is_manual else 'off' }}"
+        target: {entity_id: input_boolean.l0e_manual}
+      - if: "{{ live }}"
+        then:
+          - repeat:
+              for_each: "{{ run_units }}"
+              sequence:
+                - action: climate.set_hvac_mode
+                  target: {entity_id: "{{ repeat.item }}"}
+                  data: {hvac_mode: "{{ k }}"}
+                - delay: "00:00:02"
+                - action: climate.set_temperature
+                  target: {entity_id: "{{ repeat.item }}"}
+                  data: {temperature: "{{ target_f }}"}
+          - if: "{{ off_units | count > 0 }}"
+            then:
+              - action: climate.turn_off
+                target: {entity_id: "{{ off_units }}"}
+          - action: persistent_notification.create
+            data:
+              notification_id: l0e_active
+              title: "🚨 Emergency {{ 'cooling' if k == 'cool' else 'heating' }} ON"
+              message: >
+                {{ reason | default('') }}: CA {{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}°F.
+                {{ run_units | count }} unit(s) set to {{ k }} at {{ target_f }}°F{{ ' (reduced: STRICT + away, bedrooms off)' if reduced else '' }}.
+      - action: logbook.log
+        data:
+          name: "{{ 'L0 Emergency' if live else 'L0 Emergency (TEST)' }}"
+          message: >
+            {{ '' if live else 'would start: ' }}{{ 'cooling' if k == 'cool' else 'heating' }}
+            ({{ reason | default('') }}); CA {{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}°F;
+            units {{ run_units | join(', ') }} -> {{ k }} {{ target_f }}°F{{ '; bedrooms off (STRICT + away)' if reduced else '' }}
+          entity_id: input_select.l0e_state
+
+  ###########################################################################
+  # END an emergency and return to normal (L0-32)
+  ###########################################################################
+  l0e_end:
+    alias: "L0 Emergency - end / return to normal"
+    mode: single
+    fields:
+      reason: {description: "why (for the log)"}
+    sequence:
+      - condition: template
+        value_template: "{{ states('input_select.l0e_state') in ['cooling', 'heating'] }}"
+      - variables:
+          live: "{{ is_state('input_boolean.l0e_live', 'on') }}"
+          was: "{{ states('input_select.l0e_state') }}"
+          have_snapshot: "{{ states('scene.l0e_snapshot') not in ['unknown', 'unavailable'] }}"
+          away: "{{ is_state('binary_sensor.house_occupied_stable', 'off') }}"
+      - action: input_select.select_option
+        target: {entity_id: input_select.l0e_state}
+        data: {option: normal}
+      - action: input_boolean.turn_off
+        target: {entity_id: input_boolean.l0e_manual}
+      - if: "{{ live }}"
+        then:
+          # restore each unit's mode + target from the snapshot
+          - if: "{{ have_snapshot }}"
+            then:
+              - action: scene.turn_on
+                target: {entity_id: scene.l0e_snapshot}
+            else:
+              # snapshot lost (e.g. HA restarted mid-emergency): Den back off
+              - action: climate.turn_off
+                target: {entity_id: climate.air_conditioner_4}
+          - delay: "00:00:05"
+          - if: "{{ away }}"
+            then:
+              - action: climate.turn_off
+                target: {entity_id: [climate.air_conditioner_3, climate.air_conditioner]}
+          # mode authority back to the raw rules, no manual hold
+          - action: input_datetime.set_datetime
+            target: {entity_id: input_datetime.hvac_authority_manual_hold_until}
+            data: {timestamp: 0}
+          - if: "{{ states('sensor.hvac_mode_authority_raw') in ['heat', 'cool'] }}"
+            then:
+              - action: input_select.select_option
+                target: {entity_id: input_select.hvac_authority_held_mode}
+                data: {option: "{{ states('sensor.hvac_mode_authority_raw') }}"}
+          - action: persistent_notification.create
+            data:
+              notification_id: l0e_active
+              title: "✅ Emergency {{ was }} ended"
+              message: >
+                {{ reason | default('') }}: CA {{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}°F.
+                Units returned to their previous settings{{ '' if have_snapshot else ' (no snapshot: Den turned off)' }}{{ '; bedrooms off (away)' if away else '' }}.
+      - action: logbook.log
+        data:
+          name: "{{ 'L0 Emergency' if live else 'L0 Emergency (TEST)' }}"
+          message: >
+            {{ '' if live else 'would end: ' }}{{ was }} ended ({{ reason | default('') }});
+            CA {{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}°F
+          entity_id: input_select.l0e_state
+
+automation:
+  ###########################################################################
+  # ENGINE — fast path on threshold crossings, plus a 5-min reconcile that
+  # also covers restarts and an already-hot/cold house
+  ###########################################################################
+  - id: l0e_engine
+    alias: "L0 Emergency - engine"
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.shelly_wave_h_t_sensor_air_temperature
+        above: 90.99
+        for: "00:05:00"
+        id: hot
+      - trigger: numeric_state
+        entity_id: sensor.shelly_wave_h_t_sensor_air_temperature
+        below: 40.01
+        for: "00:05:00"
+        id: cold
+      - trigger: numeric_state
+        entity_id: sensor.shelly_wave_h_t_sensor_air_temperature
+        below: 82.01
+        for: "00:10:00"
+        id: cool_done
+      - trigger: numeric_state
+        entity_id: sensor.shelly_wave_h_t_sensor_air_temperature
+        above: 59.99
+        for: "00:10:00"
+        id: heat_done
+      - trigger: time_pattern
+        minutes: "/5"
+        id: tick
+      - trigger: homeassistant
+        event: start
+        id: tick
+    variables:
+      raw: "{{ states('sensor.shelly_wave_h_t_sensor_air_temperature') }}"
+      valid: "{{ is_number(raw) }}"
+      ca: "{{ raw | float(0) }}"
+      st: "{{ states('input_select.l0e_state') }}"
+      ran_min: >
+        {% set ts = state_attr('input_datetime.l0e_started', 'timestamp') | float(0) %}
+        {{ ((now().timestamp() - ts) / 60) | round(0) if ts > 31536000 else 0 }}
+      min_run: "{{ 60 if is_state('input_boolean.l0e_manual', 'on') else 15 }}"
+    actions:
+      - choose:
+          - conditions: "{{ valid and st == 'normal' and (trigger.id == 'hot' or (trigger.id == 'tick' and ca >= 91)) }}"
+            sequence:
+              - action: script.l0e_start
+                data: {kind: cool, reason: "CA reached 91°F", manual: false}
+          - conditions: "{{ valid and st == 'normal' and (trigger.id == 'cold' or (trigger.id == 'tick' and ca <= 40)) }}"
+            sequence:
+              - action: script.l0e_start
+                data: {kind: heat, reason: "CA fell to 40°F", manual: false}
+          - conditions: >
+              {{ valid and st == 'cooling' and ca <= 82 and ran_min >= min_run
+                 and trigger.id in ['cool_done', 'tick'] }}
+            sequence:
+              - action: script.l0e_end
+                data: {reason: "CA back to 82°F"}
+          - conditions: >
+              {{ valid and st == 'heating' and ca >= 60 and ran_min >= min_run
+                 and trigger.id in ['heat_done', 'tick'] }}
+            sequence:
+              - action: script.l0e_end
+                data: {reason: "CA back to 60°F"}

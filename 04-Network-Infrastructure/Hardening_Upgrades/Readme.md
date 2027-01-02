@@ -1,8 +1,9 @@
 # SKYNET Core Rack & Network Upgrade
 
-> Replacing a flat consumer network with a segmented, firewall-routed core built around a 10U rack, four VLANs, and a dedicated AI server.
+> Replacing a flat consumer network with a segmented, firewall-routed core built around a 12U rack, a 16-port core switch, four VLANs, and a dedicated AI server.
 
 **Status:** Designed, build scheduled for spring 2027 (after HVAC and energy hardening)
+**Checkpoint:** January 1, 2027 (12U cabinet, Pro Max 16 PoE core switch, port plan)
 **Scope of this phase:** Core rack only. Access points, cameras, and remote cabinets follow in a later end-device phase.
 
 ---
@@ -15,7 +16,7 @@
 4. [Core rack](#core-rack)
 5. [Bill of materials](#bill-of-materials)
 6. [VLAN design](#vlan-design)
-7. [Port and trunk design](#port-and-trunk-design) (all trunk ports and the access matrix)
+7. [Port and trunk design](#port-and-trunk-design) (port plan, spare ports, trunks and the access matrix)
 8. [LACP port channel](#lacp-port-channel)
 9. [Device roles](#device-roles)
 10. [SKYNET-CORE virtual machines](#skynet-core-virtual-machines)
@@ -40,12 +41,12 @@ This upgrade:
 - **Segments the network** into four VLANs behind a FortiGate firewall with default-deny rules between them
 - **Retires end-of-life gear.** The Catalyst 3650 reached end of support on Oct 31, 2026, and the 2960-C is older still
 - **Offloads AI work** from SKYNET-CORE to a Mac Studio, so the Linux server can focus on automations
-- **Centralizes storage and backups** on a 10G NAS instead of a single USB drive
+- **Moves storage off the server:** a UniFi UNVR for cameras and a UGREEN NAS for media and backups, instead of drives hanging off SKYNET-CORE
 - **Keeps life-safety automations local**, so they never depend on the firewall
 
 ---
 
-![SKYNET core rack front elevation](../Screenshots/core-rack.svg?v=2)
+![SKYNET core rack front elevation](../Screenshots/core-rack.svg?v=3)
 
 ---
 ## Before and after
@@ -55,9 +56,9 @@ This upgrade:
 | Routing and firewall | ASUS consumer router | FortiGate 60F, router on a stick over an LACP port channel |
 | Network model | Single flat consumer LAN | Two-tier collapsed core |
 | Segmentation | One flat network | Four VLANs, default-deny between them |
-| Core switching | Catalyst 3650 (end of support) | UniFi Pro Max 24 PoE |
-| AI compute | Shared with automations on SKYNET-CORE | Mac Studio M4 Max, 64 GB |
-| Storage | Single USB drive on the server | UniFi UNAS Pro on 10G |
+| Core switching | Catalyst 3650 (end of support) | UniFi Pro Max 16 PoE (16 ports + 2 × 10G SFP+) |
+| AI compute | Shared with automations on SKYNET-CORE | Mac Studio M4 Max, 36 GB |
+| Storage | Drives attached to the server | UniFi UNVR for cameras (10G fiber) + UGREEN DXP2800 NAS for media and backups (2.5G, later) |
 | Firewall logging | None | FortiAnalyzer VM |
 | Management | Cisco, ASUS, and Eufy managed separately | One UniFi controller plus FortiGate |
 | Power | Whole-home Powerwall 3 backup | Unchanged (no rack UPS needed) |
@@ -72,7 +73,7 @@ This is a **two-tier collapsed-core network** with routing between VLANs on a Fo
 
 | Tier | Enterprise role | In this build |
 | --- | --- | --- |
-| Core + distribution (collapsed) | Backbone, routing between VLANs, policy | FortiGate 60F (routing and policy) + Pro Max 24 PoE (core switching) |
+| Core + distribution (collapsed) | Backbone, routing between VLANs, policy | FortiGate 60F (routing and policy) + Pro Max 16 PoE (core switching) |
 | Access | Where end devices connect | Pro Max 16 PoE remote cabinets (later phase) and the core switch's edge ports |
 
 A full three-tier design (separate core, distribution and access layers) pays off at multi-building scale. At home scale, collapsing core and distribution is the standard pattern. Routing stays on the firewall rather than the L3 switch on purpose: every packet between VLANs is checked against firewall policy. Speed is traded for security.
@@ -83,13 +84,13 @@ A full three-tier design (separate core, distribution and access layers) pays of
 flowchart TD
     ISP[Internet] --> FG[FortiGate 60F router on a stick]
     FG -.->|IPsec tunnel| RS[Remote site FortiGate 60F]
-    FG ==>|LACP 2x1G trunk VLANs 10 20 30 40| SW[UniFi Pro Max 24 PoE core switch]
-    SW -->|10G access VLAN 10| NAS[UNAS Pro]
-    SW -->|10G access VLAN 10| MAC[Mac Studio AI server]
+    FG ==>|LACP 2x1G trunk VLANs 10 20 30 40| SW[UniFi Pro Max 16 PoE core switch]
+    SW -->|2.5G access VLAN 10 later| NAS[UGREEN NAS]
+    SW -->|2.5G access VLAN 10| MAC[Mac Studio AI server]
     SW -->|Trunk native 10 tagged 20 and 40| HOST
     SW -->|Trunk native 20 tagged 10| HA[HA Green Home Assistant]
     SW -->|Access VLAN 20| AP[ASUS AP mode interim WiFi]
-    SW -.->|Access VLAN 40 later phase| NVR[UNVR Instant runs UniFi Protect]
+    SW -.->|10G fiber access VLAN 40 later phase| NVR[UNVR runs UniFi Protect]
 
     subgraph SKY [SKYNET-CORE]
         HOST[Host automations and camera relay]
@@ -110,7 +111,7 @@ flowchart LR
     subgraph V10 [VLAN 10 Base]
         CORE10[SKYNET-CORE]
         MAC10[Mac Studio]
-        NAS10[UNAS]
+        NAS10[UGREEN NAS]
         USERS[Phones and laptops]
     end
     subgraph V20 [VLAN 20 IoT]
@@ -118,7 +119,7 @@ flowchart LR
         IOT[Kasa Shelly Tuya Tesla Powerwall]
     end
     subgraph V40 [VLAN 40 Cameras]
-        CAMS[UNVR Instant and cameras]
+        CAMS[UNVR and cameras]
     end
     subgraph V30 [VLAN 30 Guest]
         GUEST[Visitors]
@@ -131,28 +132,27 @@ flowchart LR
 - **SKYNET-CORE** is the only device that can see every working VLAN. It relays camera presence to Home Assistant and feeds the dashboards.
 - **HA Green** sits on the IoT VLAN natively, next to the devices it controls.
 - **Guest** reaches only the internet.
-- **Cameras** have no internet path. SKYNET-CORE is their only bridge.
+- **Cameras** have no internet path. SKYNET-CORE is their only bridge; the UNVR gets one narrow FortiGate rule for its firmware updates.
 
 ---
 
 ## Core rack
 
-10U, 19-inch wall-mount cabinet with a roof fan, vented door, and swing-out hinge, anchored into studs.
+12U Tecmojo wall-mount cabinet (17.7 in. deep) with a roof fan and a glass door, anchored into studs. The glass door is on purpose: the Pro Max switch's Etherlighting shows each port's VLAN and link at a glance without opening the cabinet.
 
 | U | Device | Notes |
 | --- | --- | --- |
-| U10 | PDU | Metered, reused from the current rack |
-| U9 | FortiGate 60F | Rack tray; two cables only (WAN in, trunk to switch) |
-| U8 | 48-port keystone patch panel | Directly above the switch; existing keystones and labels move over |
-| U7 | UniFi Pro Max 24 PoE | Core switch, 2 × 10G SFP+ |
-| U6 | UniFi UNAS Pro | 10G to the core |
-| U5 | Spare | Heat buffer; room for growth |
-| U4–U2 | 3U vented shelf | Mac Studio, SKYNET-CORE (standing vertical), HA Green |
-| U1 | Spare | Airflow under the shelf |
+| U12 | 1U PDU | Already owned; powers the roof fan and every device |
+| U11 | FortiGate 60F | Rackmount.IT RM-FR-T10 kit, ports to the front; lands on the patch panel |
+| U10 | 48-port keystone patch panel | Between the firewall and the switch; 1 ft runs with no crossing cables, and room to grow |
+| U9 | UniFi Pro Max 16 PoE | Core switch in its 1U rack-mount kit; fanless; 210 W external power adapter on the shelf |
+| U8 | UniFi UNVR | Directly under the switch, no gap; UniFi Protect on VLAN 40, 10G fiber uplink (end-device phase) |
+| U7–U3 | Shelf zone, tray in U3 | Mac Studio with HA Green on top, UGREEN DXP2800 NAS (later), SKYNET-CORE standing vertical |
+| U2–U1 | Burner shelf | Two slim external Blu-ray burners side by side, trays facing the door; USB to SKYNET-CORE for the disc ripping and burning pipeline, each on its own power |
 
-**Why this order:** power on top, the firewall needing only two cables, the patch panel directly above the switch for short patch runs, heavy and hot gear low, and spare units placed for airflow rather than left over.
+**Why this order:** power on top; the patch panel between the firewall and the switch so both land on it with short runs; the UNVR tight under the switch for a short fiber jumper; heavy and warm gear on the shelf low in the cabinet; and the two Blu-ray burners on their own shelf at the bottom, side by side, so each tray opens straight toward the door without lifting anything.
 
-**Cabinet sizing:** depth must fit the deepest device plus about 3 in. for cabling.
+**Cabinet depth:** 17.7 in. fits the deepest rack device with about 3 in. left for cabling.
 
 ---
 
@@ -160,10 +160,10 @@ flowchart LR
 
 | Status | Items |
 | --- | --- |
-| **Buy** | 10U wall cabinet + roof fan, UniFi Pro Max 24 PoE, UniFi UNAS Pro + drives, 3U vented shelf, 10GBase-T SFP+ module, vertical stand for the HP mini, Mac Studio (M4 Max, 64 GB), RAM upgrade for SKYNET-CORE, 0.5 ft slim patch cables, FortiCare contract |
-| **Already owned** | FortiGate 60F, metered PDU, patch panel keystones, SKYNET-CORE (HP mini), HA Green |
+| **Buy** | 12U Tecmojo wall cabinet + roof fan, second rack shelf for the Blu-ray burners, UniFi Pro Max 16 PoE + Pro Max 16 rack-mount kit, Rackmount.IT RM-FR-T10 kit for the FortiGate, vertical stand for the HP mini, Mac Studio (M4 Max, 36 GB, refurbished), 1 ft slim patch cables, FortiCare contract |
+| **Already owned** | Two external Blu-ray burners, FortiGate 60F, 1U PDU, rack shelf, 48-port patch panel and keystones, 10G and 1G SFP modules, LC-LC fiber cable, 2 TB of M.2 for the NAS, SKYNET-CORE (HP mini, 32 GB), HA Green |
 | **Retire** | Catalyst 3650, ASUS router role, old USB backup drive (after NAS backups are running) |
-| **Later phase** | UniFi access points, UNVR Instant, cameras, 2 × Pro Max 16 PoE |
+| **Later phase** | UniFi access points, UniFi UNVR, cameras, 2 × Pro Max 16 PoE for the remote cabinets, UGREEN DXP2800 NAS (probably not this year) |
 
 ---
 
@@ -171,10 +171,10 @@ flowchart LR
 
 | VLAN | Name | Members | Internet |
 | --- | --- | --- | --- |
-| 10 | Base | SKYNET-CORE, Mac Studio, UNAS, phones, laptops, switches, APs | Yes |
+| 10 | Base | SKYNET-CORE, Mac Studio, UGREEN NAS, phones, laptops, switches, APs | Yes |
 | 20 | IoT | HA Green, smart plugs, sensors, mini-split controllers, EV, battery | Yes, limited |
 | 30 | Guest | Visitor devices | Yes, isolated |
-| 40 | Cameras | UNVR Instant, Protect cameras | **No** |
+| 40 | Cameras | UNVR, Protect cameras | **No** (one FortiGate rule for UNVR updates) |
 
 Routing between VLANs happens on the FortiGate as a **router on a stick**: one trunk to the core switch, one subinterface per VLAN. Every allowed path between VLANs is an explicit rule. Everything else is denied.
 
@@ -182,15 +182,49 @@ Routing between VLANs happens on the FortiGate as a **router on a stick**: one t
 
 ## Port and trunk design
 
-| Switch port | Device | Speed | Mode |
+### Core switch: UniFi Pro Max 16 PoE
+
+| Port group | Count | Speed | PoE |
 | --- | --- | --- | --- |
-| SFP+ 1 | UNAS Pro | 10G | Access: VLAN 10 |
-| SFP+ 2 | Mac Studio (via 10GBase-T module) | 10G | Access: VLAN 10 |
-| 2 × 2.5G (adjacent) | FortiGate LACP port channel | 2 × 1G (60F ports are 1G) | Aggregate trunk: 10, 20, 30, 40 |
-| 2.5G | Remote cabinets (later) | 2.5G | Trunk: 10, 20, 30, 40 |
-| 1G | SKYNET-CORE | 1G | Trunk: 10 (native) + 20, 40 |
-| 1G | HA Green | 1G | Trunk: 20 (native) + 10 |
-| 1G | ASUS (AP mode, interim) | 1G | Access: VLAN 20 |
+| Ports 1–12 | 12 | 1G | PoE+ (30 W) |
+| Ports 13–16 | 4 | 2.5G | PoE++ (60 W) |
+| SFP+ 1–2 | 2 | 10G / 1G | — |
+
+180 W of PoE in total. Nothing in the core rack needs PoE, so the whole budget is held for the end-device phase.
+
+### Port plan
+
+| Port | Speed | Device | Mode | When |
+| --- | --- | --- | --- | --- |
+| 1 | 1G | FortiGate LACP member A | Aggregate trunk: 10, 20, 30, 40 | Phase 1 |
+| 2 | 1G | FortiGate LACP member B | Aggregate trunk: 10, 20, 30, 40 | Phase 1 |
+| 3 | 1G | SKYNET-CORE | Trunk: 10 (native) + 20, 40 | Phase 1 |
+| 4 | 1G | HA Green | Trunk: 20 (native) + 10 | Phase 1 |
+| 5 | 1G | ASUS in access-point mode (interim Wi-Fi) | Access: VLAN 20 | Phase 1, freed when UniFi APs arrive |
+| 6 | 1G | Master bedroom wall jack: Apple TV (Apple Home hub) | Access: VLAN 20 | Phase 1 |
+| 7–12 | 1G | **Spare** | — | — |
+| 13 | 2.5G | Mac Studio | Access: VLAN 10 | Phase 1 |
+| 14 | 2.5G | UGREEN DXP2800 NAS | Access: VLAN 10 | Later (probably not this year) |
+| 15 | 2.5G | Remote cabinet A uplink (Pro Max 16 PoE) | Trunk: 10, 20, 30, 40 | End-device phase |
+| 16 | 2.5G | Remote cabinet B uplink (Pro Max 16 PoE) | Trunk: 10, 20, 30, 40 | End-device phase |
+| SFP+ 1 | 10G fiber | UniFi UNVR | Access: VLAN 40 | End-device phase |
+| SFP+ 2 | 10G | **Spare** | — | — |
+
+### Left over
+
+| When | Free ports |
+| --- | --- |
+| **Day one (Phase 1)** | Ports 7–12 (six 1G PoE+), ports 14–16 (three 2.5G PoE++), SFP+ 1 and 2 (two 10G). **11 free** |
+| **Fully built out** (NAS, UNVR and both remote cabinets connected) | Ports 7–12 (six 1G PoE+) and SFP+ 2 (one 10G). **7 free** |
+| **After the ASUS is retired** | Port 5 frees up as well: **8 free** |
+
+**Why the ports are laid out this way**
+
+- **The LACP pair sits on 1G ports 1 and 2.** The FortiGate 60F's ports are 1G, so putting its members on 2.5G ports would waste them. LACP members must run at the same speed, and two adjacent 1G ports keep the pair together and easy to trace.
+- **The 2.5G ports go to devices that can use them:** the Mac Studio, the NAS and the two remote cabinet uplinks. Their PoE++ is not needed in the core, but the remote cabinets could later be swapped for PoE-powered switches.
+- **Fiber for the UNVR.** The SFP modules and LC-LC cable are already owned, and fiber keeps the camera VLAN on its own physical path at 10G.
+- **Spares are grouped.** Ports 7–12 are one contiguous block of PoE+ ports, so a future AP, camera or lab device can be added without re-patching anything.
+- **Why 16 ports and not 24:** the core has six wired devices (seven ports) on day one and ten devices (eleven ports) at full build-out. Sixteen ports cover that with a block of spares, the same two 10G SFP+ ports, four 2.5G ports, and no fan. The remote cabinets take the end devices, not the core.
 
 ### Trunk-port hosts: native and tagged legs
 
@@ -198,7 +232,7 @@ SKYNET-CORE and HA Green each sit on a trunk port. Each host's **native (untagge
 
 | Host | Native (untagged) | Tagged | Default gateway |
 | --- | --- | --- | --- |
-| SKYNET-CORE | **VLAN 10**, home network with the Mac Studio, UNAS and user devices | VLAN 20 (HA Green and IoT), VLAN 40 (cameras) | VLAN 10 only |
+| SKYNET-CORE | **VLAN 10**, home network with the Mac Studio, UGREEN NAS and user devices | VLAN 20 (HA Green and IoT), VLAN 40 (cameras) | VLAN 10 only |
 | HA Green | **VLAN 20**, beside the Kasa safety plugs and IoT devices | VLAN 10 (home devices, Apple Home discovery) | VLAN 20 only |
 
 **How the two talk:** SKYNET-CORE's tagged VLAN 20 leg and HA Green's native VLAN 20 leg share one VLAN. Dashboards, polling and the camera presence relay therefore run directly between them over layer 2 inside the core switch, with no firewall hop.
@@ -216,10 +250,10 @@ SKYNET-CORE and HA Green each sit on a trunk port. Each host's **native (untagge
 
 | Trunk port | Native (untagged) | Tagged VLANs | Purpose |
 | --- | --- | --- | --- |
-| FortiGate LACP port channel (2 × 1G) | None | 10, 20, 30, 40 | Router on a stick: routes all traffic between VLANs and to the internet |
-| SKYNET-CORE | 10 | 20, 40 | Hub: reaches home, IoT and camera networks directly |
-| HA Green | 20 | 10 | Lives with IoT and safety plugs; reachable by home devices |
-| Remote cabinet uplinks (later) | None | 10, 20, 30, 40 | Extend every VLAN to the access switches |
+| FortiGate LACP port channel (ports 1–2, 2 × 1G) | None | 10, 20, 30, 40 | Router on a stick: routes all traffic between VLANs and to the internet |
+| SKYNET-CORE (port 3) | 10 | 20, 40 | Hub: reaches home, IoT and camera networks directly |
+| HA Green (port 4) | 20 | 10 | Lives with IoT and safety plugs; reachable by home devices |
+| Remote cabinet uplinks (ports 15–16, later) | None | 10, 20, 30, 40 | Extend every VLAN to the access switches |
 | UniFi APs (later) | 10 | 20, 30 | Management on 10; Wi-Fi networks for IoT and Guest |
 
 Every other port is an access port on a single VLAN.
@@ -233,10 +267,10 @@ Every other port is an access port on a single VLAN.
 | **SKYNET-CORE** | Direct (native) | Direct (tagged) | Blocked | Direct (tagged) | Via FortiGate |
 | **HA Green** | Direct (tagged) | Direct (native) | Blocked | Blocked (camera data comes from SKYNET-CORE) | Via FortiGate |
 | **Mac Studio** | Direct | HA Green only, via HA's VLAN 10 leg | Blocked | Blocked | Via FortiGate |
-| **UNAS** | Direct | Blocked | Blocked | Blocked | Via FortiGate (updates) |
+| **UGREEN NAS** | Direct | Blocked | Blocked | Blocked | Via FortiGate (updates) |
 | **Phones / laptops (10)** | Direct | HA Green direct; other IoT via FortiGate | Blocked | UNVR only, via FortiGate (viewing) | Via FortiGate |
 | **IoT devices (20)** | Replies only | Direct | Blocked | Blocked | Via FortiGate |
-| **Cameras + UNVR (40)** | Replies only | Blocked | Blocked | Direct | **Blocked** |
+| **Cameras + UNVR (40)** | Replies only | Blocked | Blocked | Direct | **Blocked** (UNVR firmware updates only) |
 | **Guest (30)** | Blocked | Blocked | Isolated | Blocked | Via FortiGate |
 | **Remote site laptop** | Via tunnel, SKYNET-CORE named services only | Blocked | Blocked | Blocked | Its own site |
 
@@ -264,23 +298,24 @@ The firewall-to-core link is an IEEE 802.3ad (LACP) aggregate of two 1G ports.
 - **Redundancy:** a cable, port, or transceiver failure on one member leaves the trunk up on the other. Routing between VLANs never drops to zero.
 - **Headroom:** about 2 Gbps of aggregate capacity for routing between VLANs and internet traffic.
 - **Capstone value:** demonstrates link aggregation across vendors (Fortinet and Ubiquiti).
+- **Port cost:** on the Pro Max 16 PoE the pair uses two of the twelve 1G ports (1 and 2), leaving the 2.5G ports for multi-gig devices.
 
-**What it does not do:** a single connection still tops out at 1 Gbps. LACP balances by flow, not by packet. Bulk transfers such as Mac Studio to UNAS stay inside VLAN 10 at 10G and never use this link.
+**What it does not do:** a single connection still tops out at 1 Gbps. LACP balances by flow, not by packet. Bulk transfers such as Mac Studio to the NAS stay inside VLAN 10 at 2.5G and never use this link.
 
 **Compatibility**
 
 | Side | Support |
 | --- | --- |
 | FortiGate 60F | LACP supported since FortiOS 6.2.4 (802.3ad aggregate interface) |
-| UniFi Pro Max 24 PoE | LACP only; static LAG is not supported |
+| UniFi Pro Max 16 PoE | LACP (802.3ad) port aggregation |
 
 ### Configuration design
 
 | Setting | FortiGate | UniFi switch |
 | --- | --- | --- |
-| Members | Two LAN ports, removed from the default internal hardware switch | Two adjacent 2.5G ports |
+| Members | Two LAN ports, removed from the default internal hardware switch | Ports 1 and 2 (1G) |
 | Mode | 802.3ad aggregate, LACP **active** | Port aggregation (LACP) |
-| Link speed | 1G per member | Auto (negotiates 1G) |
+| Link speed | 1G per member | 1G per member |
 | VLANs | Subinterfaces 10, 20, 30, 40 built **on the aggregate** | Aggregate profile tagged 10, 20, 30, 40 |
 | Native VLAN | None used for user traffic | Matches the FortiGate side |
 | Admin access | VLAN 10 subinterface only | Managed on VLAN 10 |
@@ -292,10 +327,10 @@ Do this during the Phase 1 install, before any production traffic moves. Keep a 
 1. **Free the member ports on the FortiGate.** The 60F groups its LAN ports into one hardware switch interface by default, and a port can't join an aggregate while it is in that switch. Remove the two chosen ports from it.
 2. **Create the aggregate on the FortiGate.** Make a new interface of type 802.3ad Aggregate with the two ports as members, and set LACP mode to active. Active mode makes the FortiGate start the negotiation instead of waiting for the switch.
 3. **Build the VLAN subinterfaces on the aggregate.** Create VLANs 10, 20, 30 and 40 as subinterfaces of the aggregate, not of a physical port. This is the router-on-a-stick part: one logical link carrying every VLAN.
-4. **Create the aggregate on the UniFi switch.** In the UniFi controller, select the two adjacent 2.5G ports and enable port aggregation. Apply a trunk profile carrying VLANs 10, 20, 30 and 40.
+4. **Create the aggregate on the UniFi switch.** In the UniFi controller, select ports 1 and 2 and enable port aggregation. Apply a trunk profile carrying VLANs 10, 20, 30 and 40.
 5. **Cable both members,** then confirm the bundle is up. The FortiGate's aggregate diagnostic should show both members negotiated, and the controller should show both ports as aggregated.
 6. **Test failover.** Unplug one member cable and confirm traffic continues on the other. Plug it back in and confirm it rejoins the bundle.
-7. **Record it.** Export the FortiGate config and UniFi backup to the NAS.
+7. **Record it.** Export the FortiGate config and UniFi backup, and keep them with SKYNET-CORE's recovery archive.
 
 **Troubleshooting**
 
@@ -310,19 +345,20 @@ Do this during the Phase 1 install, before any production traffic moves. Keep a 
 | Device | Role |
 | --- | --- |
 | **FortiGate 60F** | Firewall, routing between VLANs over the LACP port channel, IPsec hub for the remote site |
-| **Pro Max 24 PoE** | Core switching and PoE |
+| **Pro Max 16 PoE** | Core switching; PoE held for the end-device phase |
 | **SKYNET-CORE** (HP mini, Ubuntu) | Hub: automations, dashboards, camera presence relay, VM host |
 | **HA Green** | Home Assistant: HVAC, energy, Layer 0 safety |
 | **Mac Studio** | Local AI models and AI review pipelines |
-| **UNAS Pro** | Central storage, backups, snapshots |
+| **UniFi UNVR** | UniFi Protect: cameras and recordings on VLAN 40 (end-device phase) |
+| **UGREEN DXP2800 NAS** | Jellyfin media library and backups (later) |
 
-The Mac Studio sits on a plain VLAN 10 access port. It can reach VLAN 10 devices and the VLAN 10 legs of SKYNET-CORE and HA Green. Anything else has to pass the firewall.
+The Mac Studio sits on a plain VLAN 10 access port (port 13, 2.5G). It can reach VLAN 10 devices and the VLAN 10 legs of SKYNET-CORE and HA Green. Anything else has to pass the firewall.
 
 ---
 
 ## SKYNET-CORE virtual machines
 
-SKYNET-CORE is the most critical box in the design. It hosts three VMs plus the automations, and each VM attaches only to the VLAN bridges it needs.
+SKYNET-CORE is the most critical box in the design. It hosts the VMs plus the automations, and each VM attaches only to the VLAN bridges it needs.
 
 | Workload | Network | RAM (approx.) | Role and notes |
 | --- | --- | --- | --- |
@@ -331,7 +367,7 @@ SKYNET-CORE is the most critical box in the design. It hosts three VMs plus the 
 | Windows VM | VLAN 10 only | 4–8 GB | Never bridged to IoT or Cameras. |
 | Host: automations, camera relay | VLANs 10, 20, 40 | Remainder | Jarvis automations; pulls camera events from UniFi Protect over the VLAN 40 leg and relays presence to HA Green. Host firewall per interface. |
 
-**Target:** at least 32 GB RAM.
+**RAM:** 32 GB installed, with no upgrade planned. Moving the medium and large AI models to the Mac Studio frees the room the VMs need.
 
 ### Two UniFi consoles, two jobs
 
@@ -340,11 +376,11 @@ UniFi Protect cannot be self-hosted, so the UniFi stack is split across two cons
 | Console | Where | Runs | Manages |
 | --- | --- | --- | --- |
 | UniFi OS Server | VM on SKYNET-CORE, VLAN 10 | UniFi Network | Switches and access points |
-| UNVR Instant (later phase) | Camera device, VLAN 40 | UniFi Protect | Cameras and recordings |
+| UniFi UNVR (later phase) | Rack U8, VLAN 40 | UniFi Protect | Cameras and recordings |
 
 - Both consoles can sign in to the same UI account, so they show up together in UniFi Site Manager.
-- The UNVR Instant has no internet path, so Protect is viewed locally: from VLAN 10 through one FortiGate rule (UNVR only), and by SKYNET-CORE directly over its VLAN 40 leg. Remote viewing through Ubiquiti's cloud is off by design.
-- Until the UNVR Instant arrives, only the UniFi OS Server VM exists.
+- The UNVR has no general internet path (one FortiGate rule allows its firmware updates), so Protect is viewed locally: from VLAN 10 through one FortiGate rule (UNVR only), and by SKYNET-CORE directly over its VLAN 40 leg. Remote viewing through Ubiquiti's cloud is off by design.
+- Until the UNVR arrives, only the UniFi OS Server VM exists.
 
 --- | --- | --- | --- |
 | FortiAnalyzer VM | VLAN 10 | ~8 GB | Free trial license (3 devices, 1 GB/day of logs); collects logs from both FortiGates |
@@ -377,7 +413,7 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 - [ ] SSL-VPN disabled; IPsec only
 - [ ] Default-deny between VLANs, explicit allow rules only
 - [ ] IPS, antivirus, and web filtering off (no FortiGuard subscription; avoids running on stale signatures)
-- [ ] Scheduled config backup to the NAS
+- [ ] Scheduled config backup off the firewall
 
 ### UniFi
 
@@ -388,11 +424,11 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 
 - [ ] **SKYNET-CORE:** automatic security updates, host firewall per interface, SSH only from VLAN 10, IP forwarding off
 - [ ] **Mac Studio:** disk encryption and firewall on; the local AI API has no login, so no rule may ever open IoT or Guest into VLAN 10
-- [ ] **UNAS:** scheduled snapshots, backup account that cannot delete snapshots
+- [ ] **UGREEN NAS:** scheduled snapshots, backup account that cannot delete snapshots
 
 ### HA Green
 
-- [ ] Automatic backups to the NAS plus an off-site copy
+- [ ] Automatic backups plus an off-site copy
 - [ ] Tested restore path (spare unit or standby VM); Z-Wave stays on its USB stick so it moves with a restore
 - [ ] Recorder trimmed to limit flash wear
 - [ ] SKYNET-CORE monitors an HA heartbeat and alerts outside HA
@@ -400,6 +436,7 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 ### Physical
 
 - [ ] Cabinet locked, anchored into studs, roof fan powered from the PDU
+- [ ] Unused switch ports (7–12, SFP+ 2) disabled or parked on an unused VLAN until assigned
 
 ---
 
@@ -407,20 +444,20 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 
 | What | Where | How |
 | --- | --- | --- |
-| Automation and project folders | UNAS | Frequent scheduled backups + snapshots |
-| SKYNET-CORE VMs | UNAS | Whole-VM backups |
-| Home Assistant | UNAS + off-site | Built-in automatic backups |
-| FortiGate configs (both sites) | UNAS | Scheduled export |
-| UniFi controller | UNAS | Built-in backups |
-| Offline copy | Old USB drive | Periodic, kept disconnected |
+| SKYNET-CORE recovery archive (apps, configs, scripts) | On-server SSD + offline SSD | Encrypted and verified; monthly on the server, offline copy every other month |
+| Off-site copy | Caleb's NAS (and his backups on mine) | Planned once the NAS is in |
+| Media library | UGREEN NAS | Re-creatable from the discs |
+| Home Assistant | GitHub + built-in backups | Config in Git; built-in automatic backups |
+| FortiGate configs (both sites) | With the recovery archive | Scheduled export |
+| UniFi controller | With the recovery archive | Built-in backups |
 
 ### Failure scenarios
 
 | If this fails | Impact | Recovery |
 | --- | --- | --- |
-| SKYNET-CORE | Dashboards, camera presence, VMs stop; network keeps running | Restore VMs from the NAS; presence logic fails open by design |
+| SKYNET-CORE | Dashboards, camera presence, VMs stop; network keeps running | Restore from the recovery archive; presence logic fails open by design |
 | HA Green | Automations stop; Z-Wave radios unaffected | Restore backup to spare or standby VM; hardware thermostat covers freeze protection |
-| Core switch | Most of the network stops | Replace and restore config |
+| Core switch | Most of the network stops | Replace and restore config; the port plan above is the re-cabling map |
 | FortiGate | Internet and routing between VLANs stop; Layer 0 unaffected | Restore config |
 | One port-channel member | None; trunk continues on the other link at 1G | Replace the cable or port; it rejoins the bundle |
 | ISP | Internet down; local control continues | Optional future 5G backup WAN |
@@ -431,12 +468,12 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 
 Scheduled for a mild-weather window in spring 2027, after the HVAC and energy software work is complete. Each step leaves a working network.
 
-1. **Prep SKYNET-CORE.** Upgrade RAM, then bring up the UniFi OS Server and FortiAnalyzer VMs so the switch has a controller to adopt into.
-2. **Install the rack.** Cabinet, PDU, patch panel, core switch, and FortiGate. Build the LACP port channel and the VLAN subinterfaces on it, test member failover, then adopt the switch (see [LACP port channel](#lacp-port-channel)).
+1. **Prep SKYNET-CORE.** Bring up the UniFi OS Server and FortiAnalyzer VMs so the switch has a controller to adopt into.
+2. **Install the rack.** Cabinet, PDU, FortiGate, patch panel and core switch. Build the LACP port channel on ports 1–2 and the VLAN subinterfaces on it, test member failover, then adopt the switch (see [LACP port channel](#lacp-port-channel)).
 3. **Cut over routing.** The FortiGate becomes the router. The ASUS switches to access-point mode on a VLAN 20 access port. Set DHCP reservations so Home Assistant integrations keep their addresses.
-4. **Migrate wired devices.** Move devices off the 3650 one at a time, running the Layer 0 command checks after each move.
-5. **Add the Mac Studio.** Move the local AI models and AI review pipelines off SKYNET-CORE.
-6. **Add the UNAS Pro.** Point every backup at it.
+4. **Migrate wired devices.** Move devices off the 3650 one at a time onto the ports in the [port plan](#port-plan), running the Layer 0 command checks after each move.
+5. **Add the Mac Studio** on port 13. Move the medium and large AI models and AI review pipelines off SKYNET-CORE.
+6. **Add the UGREEN NAS** on port 14 when it arrives. Move Jellyfin's library to it and point the backups at it.
 7. **Retire.** Keep the old ASUS and 3650 configs as a rollback until every device is verified, then retire the 3650 and the ASUS's router role.
 
 ---
@@ -457,8 +494,8 @@ Until UniFi access points arrive in the end-device phase:
 **End devices**
 
 - UniFi access points with one SSID per VLAN (Base, IoT, Guest)
-- UNVR Instant and UniFi Protect cameras on VLAN 40, replacing Eufy
-- Two remote cabinets (Pro Max 16 PoE), uplinked over 2.5G copper
+- UniFi UNVR (SFP+ 1) and UniFi Protect cameras on VLAN 40, replacing Eufy
+- Two remote cabinets (Pro Max 16 PoE), uplinked over 2.5G copper on core ports 15 and 16
 
 **Possible later improvements**
 
@@ -492,7 +529,7 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 | Decision | Reason |
 | --- | --- |
 | FortiGate 60F over 60E | The 60E reached end of support on Dec 29, 2026 |
-| UniFi OS Server + UNVR Instant over CloudKey | OS Server runs Network on existing hardware; Protect requires a UniFi console |
+| UniFi OS Server + UNVR over CloudKey | OS Server runs Network on existing hardware; Protect requires a UniFi console |
 | Retire the 3650 instead of keeping it as an access layer | End of support, separate management, 1G only, power and noise |
 | Core-switch uplinks instead of connecting remotes to the firewall | 60F ports are 1G; keeps traffic between cabinets on the switch |
 | Two-tier collapsed core | Standard for a single site; a separate distribution layer adds cost with no benefit at this scale |
@@ -506,7 +543,10 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 | FortiCare only (no FortiGuard bundle) | Firmware and support are what matter; IPS and web filtering are not used |
 | FortiAnalyzer on the free VM trial | Covers both FortiGates within its 3-device, 1 GB/day limits |
 | No rack UPS | Whole-home Powerwall backup |
-| 10U instead of 12U | Fits the gear with two spare units for airflow and growth |
+| 12U instead of 10U | Room for the UNVR directly under the switch, a full shelf zone, and 2U open for spare gear |
+| Pro Max 16 PoE instead of Pro Max 24 PoE | Eleven ports used at full build-out; the switch's 18 ports leave 7 spare, keep both 10G SFP+ ports and four 2.5G ports, and run fanless |
+| LACP on 1G ports 1–2 | The FortiGate is 1G; the 2.5G ports stay free for multi-gig devices |
+| Glass cabinet door | Etherlighting shows port VLAN and link status without opening the cabinet |
 
 ---
 
@@ -514,6 +554,7 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 
 - [ ] Final budget
 - [ ] Measure cabinet location and confirm device depths
+- [ ] Decide what the six spare 1G ports (7–12) are held for
 - [ ] Write the FortiGate firewall policy set
 - [ ] List the services the remote site needs on SKYNET-CORE
 - [ ] Map end devices to remote cabinets (end-device phase)
