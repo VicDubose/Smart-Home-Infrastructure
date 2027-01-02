@@ -46,7 +46,7 @@ This upgrade:
 
 ---
 
-![SKYNET core rack front elevation](../Screenshots/core-rack.svg?v=3)
+![SKYNET core rack front elevation](../Screenshots/core-rack.svg)
 
 ---
 ## Before and after
