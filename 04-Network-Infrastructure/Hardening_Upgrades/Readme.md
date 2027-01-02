@@ -3,7 +3,7 @@
 > Replacing a flat consumer network with a segmented, firewall-routed core built around a 12U rack, a 16-port core switch, four VLANs, and a dedicated AI server.
 
 **Status:** Designed, build scheduled for spring 2027 (after HVAC and energy hardening)
-**Checkpoint:** January 1, 2027 (12U cabinet, Pro Max 16 PoE core switch, port plan)
+**Checkpoint:** January 1, 2027 (12U cabinet, Pro Max 16 PoE core switch, port plan; every host on an access port)
 **Scope of this phase:** Core rack only. Access points, cameras, and remote cabinets follow in a later end-device phase.
 
 ---
@@ -16,7 +16,7 @@
 4. [Core rack](#core-rack)
 5. [Bill of materials](#bill-of-materials)
 6. [VLAN design](#vlan-design)
-7. [Port and trunk design](#port-and-trunk-design) (port plan, spare ports, trunks and the access matrix)
+7. [Port and trunk design](#port-and-trunk-design) (port plan, spare ports, trunks, FortiGate rules and the access matrix)
 8. [LACP port channel](#lacp-port-channel)
 9. [Device roles](#device-roles)
 10. [SKYNET-CORE virtual machines](#skynet-core-virtual-machines)
@@ -87,13 +87,14 @@ flowchart TD
     FG ==>|LACP 2x1G trunk VLANs 10 20 30 40| SW[UniFi Pro Max 16 PoE core switch]
     SW -->|2.5G access VLAN 10 later| NAS[UGREEN NAS]
     SW -->|2.5G access VLAN 10| MAC[Mac Studio AI server]
-    SW -->|Trunk native 10 tagged 20 and 40| HOST
-    SW -->|Trunk native 20 tagged 10| HA[HA Green Home Assistant]
+    SW -->|Access VLAN 10| HOST
+    SW -->|Access VLAN 20| HA[HA Green Home Assistant]
+    SW -->|Access VLAN 20| ATV[Apple TV Home hub]
     SW -->|Access VLAN 20| AP[ASUS AP mode interim WiFi]
     SW -.->|10G fiber access VLAN 40 later phase| NVR[UNVR runs UniFi Protect]
 
     subgraph SKY [SKYNET-CORE]
-        HOST[Host automations and camera relay]
+        HOST[Host automations and Jarvis]
         UVM[UniFi OS Server VM runs UniFi Network]
         FAZ[FortiAnalyzer VM]
         WIN[Windows VM]
@@ -101,7 +102,7 @@ flowchart TD
 
     UVM -.->|manages| SW
     FG -.->|logs| FAZ
-    HOST -.->|Protect API on VLAN 40| NVR
+    HA -.->|Protect events via FortiGate rule| NVR
 ```
 
 ### Traffic flow
@@ -116,6 +117,7 @@ flowchart LR
     end
     subgraph V20 [VLAN 20 IoT]
         HA20[HA Green]
+        ATV20[Apple TV and HomePod]
         IOT[Kasa Shelly Tuya Tesla Powerwall]
     end
     subgraph V40 [VLAN 40 Cameras]
@@ -124,15 +126,22 @@ flowchart LR
     subgraph V30 [VLAN 30 Guest]
         GUEST[Visitors]
     end
-    CORE10 -->|tagged leg and presence relay| HA20
-    CORE10 -->|tagged leg| CAMS
-    HA20 -->|same VLAN| IOT
+    FG{{FortiGate rules}}
+    CORE10 -->|dashboards, Jarvis| FG
+    USERS -->|HA app, AirPlay, viewing| FG
+    FG --> HA20
+    FG --> ATV20
+    HA20 -->|Protect events| FG
+    FG --> CAMS
+    HA20 -->|same VLAN, no firewall| IOT
+    HA20 --- ATV20
 ```
 
-- **SKYNET-CORE** is the only device that can see every working VLAN. It relays camera presence to Home Assistant and feeds the dashboards.
-- **HA Green** sits on the IoT VLAN natively, next to the devices it controls.
+- **Every host sits on one VLAN.** Nothing but the FortiGate connects networks, so every path between VLANs is a visible, logged firewall rule.
+- **HA Green** lives on the IoT VLAN with the devices it controls, including the Layer 0 safety plugs and the Apple Home hubs. Those paths never touch the firewall.
+- **SKYNET-CORE** reaches Home Assistant through the FortiGate for dashboards and Jarvis.
+- **Cameras** have no internet path. HA Green gets camera events from UniFi Protect through one FortiGate rule, and the UNVR gets one narrow rule for its firmware updates.
 - **Guest** reaches only the internet.
-- **Cameras** have no internet path. SKYNET-CORE is their only bridge; the UNVR gets one narrow FortiGate rule for its firmware updates.
 
 ---
 
@@ -178,6 +187,8 @@ flowchart LR
 
 Routing between VLANs happens on the FortiGate as a **router on a stick**: one trunk to the core switch, one subinterface per VLAN. Every allowed path between VLANs is an explicit rule. Everything else is denied.
 
+**Trunk rule:** only links to other network gear are trunks (the FortiGate, the remote cabinets and the access points). Every host, servers included, sits on an access port on exactly one VLAN.
+
 ---
 
 ## Port and trunk design
@@ -198,8 +209,8 @@ Routing between VLANs happens on the FortiGate as a **router on a stick**: one t
 | --- | --- | --- | --- | --- |
 | 1 | 1G | FortiGate LACP member A | Aggregate trunk: 10, 20, 30, 40 | Phase 1 |
 | 2 | 1G | FortiGate LACP member B | Aggregate trunk: 10, 20, 30, 40 | Phase 1 |
-| 3 | 1G | SKYNET-CORE | Trunk: 10 (native) + 20, 40 | Phase 1 |
-| 4 | 1G | HA Green | Trunk: 20 (native) + 10 | Phase 1 |
+| 3 | 1G | SKYNET-CORE | Access: VLAN 10 | Phase 1 |
+| 4 | 1G | HA Green | Access: VLAN 20 | Phase 1 |
 | 5 | 1G | ASUS in access-point mode (interim Wi-Fi) | Access: VLAN 20 | Phase 1, freed when UniFi APs arrive |
 | 6 | 1G | Master bedroom wall jack: Apple TV (Apple Home hub) | Access: VLAN 20 | Phase 1 |
 | 7–12 | 1G | **Spare** | — | — |
@@ -223,69 +234,76 @@ Routing between VLANs happens on the FortiGate as a **router on a stick**: one t
 - **The LACP pair sits on 1G ports 1 and 2.** The FortiGate 60F's ports are 1G, so putting its members on 2.5G ports would waste them. LACP members must run at the same speed, and two adjacent 1G ports keep the pair together and easy to trace.
 - **The 2.5G ports go to devices that can use them:** the Mac Studio, the NAS and the two remote cabinet uplinks. Their PoE++ is not needed in the core, but the remote cabinets could later be swapped for PoE-powered switches.
 - **Fiber for the UNVR.** The SFP modules and LC-LC cable are already owned, and fiber keeps the camera VLAN on its own physical path at 10G.
+- **Hosts are access ports.** SKYNET-CORE and HA Green each get one VLAN; only the FortiGate pair and the remote cabinet uplinks carry several.
 - **Spares are grouped.** Ports 7–12 are one contiguous block of PoE+ ports, so a future AP, camera or lab device can be added without re-patching anything.
 - **Why 16 ports and not 24:** the core has six wired devices (seven ports) on day one and ten devices (eleven ports) at full build-out. Sixteen ports cover that with a block of spares, the same two 10G SFP+ ports, four 2.5G ports, and no fan. The remote cabinets take the end devices, not the core.
 
-### Trunk-port hosts: native and tagged legs
+### Why hosts are on access ports
 
-SKYNET-CORE and HA Green each sit on a trunk port. Each host's **native (untagged) VLAN is the network it belongs to**. Its **tagged legs reach the other networks it needs to talk to directly**, so that traffic stays inside the switch and never hairpins through the firewall.
+An earlier draft gave SKYNET-CORE and HA Green trunk ports with legs into other VLANs, so their traffic could skip the firewall. This design drops that: **only network links are trunks, and everything between VLANs goes through the FortiGate.**
 
-| Host | Native (untagged) | Tagged | Default gateway |
-| --- | --- | --- | --- |
-| SKYNET-CORE | **VLAN 10**, home network with the Mac Studio, UGREEN NAS and user devices | VLAN 20 (HA Green and IoT), VLAN 40 (cameras) | VLAN 10 only |
-| HA Green | **VLAN 20**, beside the Kasa safety plugs and IoT devices | VLAN 10 (home devices, Apple Home discovery) | VLAN 20 only |
-
-**How the two talk:** SKYNET-CORE's tagged VLAN 20 leg and HA Green's native VLAN 20 leg share one VLAN. Dashboards, polling and the camera presence relay therefore run directly between them over layer 2 inside the core switch, with no firewall hop.
-
-**Why each native VLAN was chosen**
-
-- **SKYNET-CORE native on 10:** most of its work is with home devices and the Mac Studio, which live on VLAN 10. Its management, SSH and VMs sit there too.
-- **HA Green native on 20:** its main job is controlling IoT devices, including the Layer 0 safety plugs. Being native on that VLAN keeps safety commands local even if the firewall is down. The tagged VLAN 10 leg lets phones, the Mac Studio and Apple Home reach it directly.
-
-**HA Green fallback:** Home Assistant OS supports tagged VLANs only from its command line (`ha network vlan`), and multi-VLAN routing on it is known to be fragile. If the tagged VLAN 10 leg misbehaves, drop it and run HA Green as a plain VLAN 20 access port. Nothing critical changes: SKYNET-CORE still reaches HA through its own VLAN 20 leg, and Layer 0 stays local. Only VLAN 10 user devices (phones, Mac Studio) then reach HA through one FortiGate rule (VLAN 10 to HA's address), which is light traffic. An Apple home hub (Apple TV or HomePod) on VLAN 20 keeps Apple Home working without cross-VLAN discovery.
-
-**One gateway per host:** each host gets its default route on its native VLAN only. The tagged legs carry an address on their own subnet but no gateway. Two gateways on one host cause asymmetric routing, where replies leave by a different leg than requests arrived on, and the FortiGate drops those as invalid sessions.
+- **Fewer ways around the firewall.** A host with legs in several VLANs can bridge them if it is misconfigured or compromised. A host on one VLAN cannot.
+- **Every path is a rule.** Dashboards, camera events and Apple Home traffic between VLANs are explicit FortiGate rules, logged to FortiAnalyzer, instead of invisible layer 2 paths.
+- **No dependence on Home Assistant OS VLAN support.** Home Assistant OS handles tagged VLANs only from its command line, and multi-VLAN setups on it are known to be fragile. A plain access port avoids that entirely.
+- **Safety stays local anyway.** HA Green and the Layer 0 plugs share VLAN 20, so heater and freeze commands never cross the firewall.
+- **The cost is small.** Dashboard polling and camera events are light traffic for the 2 × 1G LACP link. If the FortiGate reboots, SKYNET-CORE's dashboards lose Home Assistant for a minute or two; Home Assistant, Layer 0, Apple Home and the alarm keep running.
 
 ### All trunk ports
 
 | Trunk port | Native (untagged) | Tagged VLANs | Purpose |
 | --- | --- | --- | --- |
 | FortiGate LACP port channel (ports 1–2, 2 × 1G) | None | 10, 20, 30, 40 | Router on a stick: routes all traffic between VLANs and to the internet |
-| SKYNET-CORE (port 3) | 10 | 20, 40 | Hub: reaches home, IoT and camera networks directly |
-| HA Green (port 4) | 20 | 10 | Lives with IoT and safety plugs; reachable by home devices |
 | Remote cabinet uplinks (ports 15–16, later) | None | 10, 20, 30, 40 | Extend every VLAN to the access switches |
-| UniFi APs (later) | 10 | 20, 30 | Management on 10; Wi-Fi networks for IoT and Guest |
+| UniFi APs (later, on the remote cabinets) | 10 | 20, 30 | Management on 10; Wi-Fi networks for IoT and Guest |
 
-Every other port is an access port on a single VLAN.
+Every other port, every server included, is an access port on a single VLAN.
+
+### FortiGate rules between VLANs
+
+Each rule names its sources, destinations and services. Everything not listed is denied. Exact addresses and ports live in the private policy set.
+
+| # | From | To | For | When |
+| --- | --- | --- | --- | --- |
+| 1 | SKYNET-CORE, Mac Studio, admin devices (10) | HA Green (20) | Home Assistant API and dashboards; Jarvis reading HA data | Phase 1 |
+| 2 | HA Green (20) | SKYNET-CORE (10) | Only the SKYNET services HA embeds or pulls (finance and media dashboards) | Phase 1 |
+| 3 | Phones and laptops (10) | HA Green (20) | Home Assistant app and dashboards | End-device phase (phones move to VLAN 10 Wi-Fi) |
+| 4 | Phones and laptops (10) | Apple TV (20) | AirPlay and Apple TV control | End-device phase |
+| 5 | VLAN 10 ↔ VLAN 20 | Bonjour (mDNS) only | Multicast forwarding policy so VLAN 10 devices can discover the Apple TV and Home hubs; never to Guest or Cameras | End-device phase, proven with a packet capture |
+| 6 | HA Green (20) | UNVR (40) | UniFi Protect events into Home Assistant (presence, motion, alarm) | End-device phase |
+| 7 | Phones and laptops (10) | UNVR (40) | Camera viewing | End-device phase |
+| 8 | UNVR (40) | Ubiquiti update servers | Firmware updates only | End-device phase |
+| 9 | Remote site tunnel | SKYNET-CORE (10) | Named services only | With the IPsec tunnel |
+
+Until the UniFi access points arrive, every Wi-Fi phone lands on VLAN 20 through the ASUS, next to HA Green and the Apple TV, so rules 3–5 aren't needed yet.
 
 ### Access matrix
 
-**Direct** = same VLAN, switched inside the core switch, no firewall hop. **Via FortiGate** = routed by the router on a stick over the LACP port channel and checked against a firewall rule. **Blocked** = default deny.
+**Direct** = same VLAN, switched inside the core switch, no firewall hop. **Via FortiGate** = routed by the router on a stick over the LACP port channel and checked against a rule above. **Blocked** = default deny.
 
 | From ↓ / To → | VLAN 10 Base | VLAN 20 IoT | VLAN 30 Guest | VLAN 40 Cameras | Internet |
 | --- | --- | --- | --- | --- | --- |
-| **SKYNET-CORE** | Direct (native) | Direct (tagged) | Blocked | Direct (tagged) | Via FortiGate |
-| **HA Green** | Direct (tagged) | Direct (native) | Blocked | Blocked (camera data comes from SKYNET-CORE) | Via FortiGate |
-| **Mac Studio** | Direct | HA Green only, via HA's VLAN 10 leg | Blocked | Blocked | Via FortiGate |
+| **SKYNET-CORE** | Direct | HA Green only, via FortiGate (rule 1) | Blocked | Blocked | Via FortiGate |
+| **HA Green** | SKYNET-CORE services only, via FortiGate (rule 2) | Direct | Blocked | UNVR only, via FortiGate (rule 6) | Via FortiGate |
+| **Apple TV / HomePod (20)** | Replies only | Direct | Blocked | Blocked | Via FortiGate |
+| **Mac Studio** | Direct | HA Green only, via FortiGate (rule 1) | Blocked | Blocked | Via FortiGate |
 | **UGREEN NAS** | Direct | Blocked | Blocked | Blocked | Via FortiGate (updates) |
-| **Phones / laptops (10)** | Direct | HA Green direct; other IoT via FortiGate | Blocked | UNVR only, via FortiGate (viewing) | Via FortiGate |
+| **Phones / laptops (10)** | Direct | HA Green and Apple TV, via FortiGate (rules 3–5) | Blocked | UNVR only, via FortiGate (rule 7) | Via FortiGate |
 | **IoT devices (20)** | Replies only | Direct | Blocked | Blocked | Via FortiGate |
-| **Cameras + UNVR (40)** | Replies only | Blocked | Blocked | Direct | **Blocked** (UNVR firmware updates only) |
+| **Cameras + UNVR (40)** | Replies only | Replies only (to HA Green) | Blocked | Direct | **Blocked** (UNVR firmware updates only) |
 | **Guest (30)** | Blocked | Blocked | Isolated | Blocked | Via FortiGate |
 | **Remote site laptop** | Via tunnel, SKYNET-CORE named services only | Blocked | Blocked | Blocked | Its own site |
 
 **Reading the matrix**
 
-- SKYNET-CORE reaches almost everything directly, so its dashboards, polling and camera relay never touch the firewall. It is blocked only from Guest.
-- Everything that is not direct goes through the router on a stick over the LACP port channel, where a rule decides it.
-- "Replies only" means devices there cannot start a connection into VLAN 10, but answer connections VLAN 10 starts. The FortiGate allows return traffic automatically.
-- If HA Green's tagged VLAN 10 leg is dropped (see the fallback), phones, laptops and the Mac Studio reach HA via FortiGate instead of directly.
+- The only "Direct" paths are inside a VLAN. Anything that crosses VLANs goes through the router on a stick over the LACP port channel, where a numbered rule decides it.
+- "Replies only" means devices there cannot start a connection into that VLAN, but answer connections started from it. The FortiGate allows return traffic automatically.
+- The life-safety path, HA Green to the Layer 0 plugs, is Direct on VLAN 20 and never depends on the firewall.
 
-**Rules for trunked hosts**
+**Rules for every host**
 
-- Tag only the VLANs the host needs, and set the native VLAN deliberately
-- IP forwarding **off**, so a multi-homed host can never bridge VLANs around the firewall
-- A host firewall on every interface
+- One access port, one VLAN, one default gateway
+- IP forwarding **off**
+- A host firewall on top of the FortiGate rules
 
 ---
 
@@ -346,13 +364,14 @@ Do this during the Phase 1 install, before any production traffic moves. Keep a 
 | --- | --- |
 | **FortiGate 60F** | Firewall, routing between VLANs over the LACP port channel, IPsec hub for the remote site |
 | **Pro Max 16 PoE** | Core switching; PoE held for the end-device phase |
-| **SKYNET-CORE** (HP mini, Ubuntu) | Hub: automations, dashboards, camera presence relay, VM host |
-| **HA Green** | Home Assistant: HVAC, energy, Layer 0 safety |
+| **SKYNET-CORE** (HP mini, Ubuntu) | Automations, Jarvis, dashboards, VM host |
+| **HA Green** | Home Assistant: HVAC, energy, Layer 0 safety, camera events from UniFi Protect |
 | **Mac Studio** | Local AI models and AI review pipelines |
+| **Apple TV** | Apple Home hub and streaming, on VLAN 20 with HA Green and the HomePod |
 | **UniFi UNVR** | UniFi Protect: cameras and recordings on VLAN 40 (end-device phase) |
 | **UGREEN DXP2800 NAS** | Jellyfin media library and backups (later) |
 
-The Mac Studio sits on a plain VLAN 10 access port (port 13, 2.5G). It can reach VLAN 10 devices and the VLAN 10 legs of SKYNET-CORE and HA Green. Anything else has to pass the firewall.
+The Mac Studio sits on a plain VLAN 10 access port (port 13, 2.5G). It reaches VLAN 10 devices directly and Home Assistant through rule 1. Anything else has to pass the firewall.
 
 ---
 
@@ -365,7 +384,7 @@ SKYNET-CORE is the most critical box in the design. It hosts the VMs plus the au
 | UniFi OS Server VM | VLAN 10 | 2–4 GB | Runs **UniFi Network**: adopts and manages the core switch, remote switches and APs. The network keeps forwarding if this VM is offline; only management and stats pause. |
 | FortiAnalyzer VM | VLAN 10 | ~8 GB | Collects logs from both FortiGates. Free trial license: 3 devices, 1 GB/day of logs. |
 | Windows VM | VLAN 10 only | 4–8 GB | Never bridged to IoT or Cameras. |
-| Host: automations, camera relay | VLANs 10, 20, 40 | Remainder | Jarvis automations; pulls camera events from UniFi Protect over the VLAN 40 leg and relays presence to HA Green. Host firewall per interface. |
+| Host: automations, Jarvis | VLAN 10 | Remainder | Jarvis automations and dashboards; reaches Home Assistant through FortiGate rule 1. Host firewall on top of the FortiGate rules. |
 
 **RAM:** 32 GB installed, with no upgrade planned. Moving the medium and large AI models to the Mac Studio frees the room the VMs need.
 
@@ -379,7 +398,7 @@ UniFi Protect cannot be self-hosted, so the UniFi stack is split across two cons
 | UniFi UNVR (later phase) | Rack U8, VLAN 40 | UniFi Protect | Cameras and recordings |
 
 - Both consoles can sign in to the same UI account, so they show up together in UniFi Site Manager.
-- The UNVR has no general internet path (one FortiGate rule allows its firmware updates), so Protect is viewed locally: from VLAN 10 through one FortiGate rule (UNVR only), and by SKYNET-CORE directly over its VLAN 40 leg. Remote viewing through Ubiquiti's cloud is off by design.
+- The UNVR has no general internet path (one FortiGate rule allows its firmware updates), so Protect is viewed locally from VLAN 10 through one FortiGate rule (UNVR only), and HA Green receives camera events through another. Remote viewing through Ubiquiti's cloud is off by design.
 - Until the UNVR arrives, only the UniFi OS Server VM exists.
 
 ---
@@ -388,7 +407,7 @@ UniFi Protect cannot be self-hosted, so the UniFi stack is split across two cons
 
 Layer 0 is the life-safety tier of the home automation system: heaters that protect a pet and freeze protection for exposed plumbing.
 
-- **Local by design:** HA Green's native VLAN is IoT, the same VLAN as the safety smart plugs. Safety commands stay inside the switch and never pass through the firewall, so a firewall reboot or firmware update cannot interrupt them.
+- **Local by design:** HA Green sits on the IoT VLAN, the same VLAN as the safety smart plugs. Safety commands stay inside the switch and never pass through the firewall, so a firewall reboot or firmware update cannot interrupt them.
 - **Radio sensors:** Z-Wave sensors are unaffected by any network change.
 - **Command verification and safety logging** (from the HVAC hardening project) double as migration tests during the cutover.
 - **Hardware last resort:** a standalone plug-in thermostat in line with the freeze-protection heater, independent of all software.
@@ -414,7 +433,7 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 
 ### Servers
 
-- [ ] **SKYNET-CORE:** automatic security updates, host firewall per interface, SSH only from VLAN 10, IP forwarding off
+- [ ] **SKYNET-CORE:** automatic security updates, host firewall, SSH only from VLAN 10 admin devices, IP forwarding off
 - [ ] **Mac Studio:** disk encryption and firewall on; the local AI API has no login, so no rule may ever open IoT or Guest into VLAN 10
 - [ ] **UGREEN NAS:** scheduled snapshots, backup account that cannot delete snapshots
 
@@ -447,10 +466,10 @@ Layer 0 is the life-safety tier of the home automation system: heaters that prot
 
 | If this fails | Impact | Recovery |
 | --- | --- | --- |
-| SKYNET-CORE | Dashboards, camera presence, VMs stop; network keeps running | Restore from the recovery archive; presence logic fails open by design |
+| SKYNET-CORE | Dashboards, Jarvis and VMs stop; network, Home Assistant and camera events keep running | Restore from the recovery archive |
 | HA Green | Automations stop; Z-Wave radios unaffected | Restore backup to spare or standby VM; hardware thermostat covers freeze protection |
 | Core switch | Most of the network stops | Replace and restore config; the port plan above is the re-cabling map |
-| FortiGate | Internet and routing between VLANs stop; Layer 0 unaffected | Restore config |
+| FortiGate | Internet and routing between VLANs stop; SKYNET-CORE dashboards lose HA until it is back. Layer 0, Apple Home and HA automations unaffected | Restore config |
 | One port-channel member | None; trunk continues on the other link at 1G | Replace the cable or port; it rejoins the bundle |
 | ISP | Internet down; local control continues | Optional future 5G backup WAN |
 
@@ -462,7 +481,7 @@ Scheduled for a mild-weather window in spring 2027, after the HVAC and energy so
 
 1. **Prep SKYNET-CORE.** Bring up the UniFi OS Server and FortiAnalyzer VMs so the switch has a controller to adopt into.
 2. **Install the rack.** Cabinet, PDU, FortiGate, patch panel and core switch. Build the LACP port channel on ports 1–2 and the VLAN subinterfaces on it, test member failover, then adopt the switch (see [LACP port channel](#lacp-port-channel)).
-3. **Cut over routing.** The FortiGate becomes the router. The ASUS switches to access-point mode on a VLAN 20 access port. Set DHCP reservations so Home Assistant integrations keep their addresses.
+3. **Cut over routing.** The FortiGate becomes the router, with rules 1–2 in place. The ASUS switches to access-point mode on a VLAN 20 access port. Set DHCP reservations so Home Assistant integrations keep their addresses.
 4. **Migrate wired devices.** Move devices off the 3650 one at a time onto the ports in the [port plan](#port-plan), running the Layer 0 command checks after each move.
 5. **Add the Mac Studio** on port 13. Move the medium and large AI models and AI review pipelines off SKYNET-CORE.
 6. **Add the UGREEN NAS** on port 14 when it arrives. Move Jellyfin's library to it and point the backups at it.
@@ -485,8 +504,8 @@ Until UniFi access points arrive in the end-device phase:
 
 **End devices**
 
-- UniFi access points with one SSID per VLAN (Base, IoT, Guest)
-- UniFi UNVR (SFP+ 1) and UniFi Protect cameras on VLAN 40, replacing Eufy
+- UniFi access points with one SSID per VLAN (Base, IoT, Guest); phones move to VLAN 10, with FortiGate rules 3–5 (HA app, AirPlay, Bonjour forwarding) added and tested the same day
+- UniFi UNVR (SFP+ 1) and UniFi Protect cameras on VLAN 40, replacing Eufy; camera events flow to HA Green through rule 6
 - Two remote cabinets (Pro Max 16 PoE), uplinked over 2.5G copper on core ports 15 and 16
 
 **Possible later improvements**
@@ -526,12 +545,14 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 | Core-switch uplinks instead of connecting remotes to the firewall | 60F ports are 1G; keeps traffic between cabinets on the switch |
 | Two-tier collapsed core | Standard for a single site; a separate distribution layer adds cost with no benefit at this scale |
 | Router on a stick | One logical trunk carries all VLANs; routing between them stays on the firewall |
+| Only network links are trunks; every host on an access port | Fewest ways around the firewall; every cross-VLAN path is a logged rule; no reliance on Home Assistant OS VLAN support |
 | Routing on the firewall, not the L3 switch | Every packet between VLANs is checked against policy; security over speed |
 | LACP port channel (2 × 1G) to the core | Link redundancy plus headroom; both vendors support 802.3ad LACP |
-| SKYNET-CORE on a trunk, native VLAN 10, tagged 20 and 40 | Lives with home devices and the Mac Studio; direct reach to HA, IoT and cameras for dashboards and the camera relay |
-| HA Green on a trunk, native VLAN 20, tagged 10 | Life-safety traffic never depends on the firewall; SKYNET-CORE reaches it over VLAN 20; home devices reach it over VLAN 10 |
-| One default gateway per trunked host | Prevents asymmetric routing across VLAN legs |
-| Four VLANs, cameras isolated | Cameras have no internet; SKYNET-CORE is their only bridge |
+| SKYNET-CORE on VLAN 10 only | Lives with home devices and the Mac Studio; reaches Home Assistant through one FortiGate rule |
+| HA Green on VLAN 20 only | Life-safety traffic never depends on the firewall; everything else reaches it through FortiGate rules |
+| Apple TV on VLAN 20 | Apple Home discovery (Bonjour) stays inside one VLAN; the hub sits with HA Green, the HomePod and the accessories |
+| Camera events from UNVR straight to HA Green | Removes SKYNET-CORE from the camera path; one FortiGate rule instead of a relay |
+| Four VLANs, cameras isolated | Cameras have no internet; only two FortiGate rules reach them |
 | FortiCare only (no FortiGuard bundle) | Firmware and support are what matter; IPS and web filtering are not used |
 | FortiAnalyzer on the free VM trial | Covers both FortiGates within its 3-device, 1 GB/day limits |
 | No rack UPS | Whole-home Powerwall backup |
@@ -547,6 +568,7 @@ A second FortiGate 60F protects a remote site. It is managed from the home site.
 - [ ] Final budget
 - [ ] Measure cabinet location and confirm device depths
 - [ ] Decide what the six spare 1G ports (7–12) are held for
-- [ ] Write the FortiGate firewall policy set
+- [ ] Write the FortiGate firewall policy set (rules 1–9)
+- [ ] Build and packet-capture test the Bonjour forwarding policy (rule 5)
 - [ ] List the services the remote site needs on SKYNET-CORE
 - [ ] Map end devices to remote cabinets (end-device phase)
